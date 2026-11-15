@@ -1,0 +1,11 @@
+{
+  "plan_id": "p-extra",
+  "nodes": [
+    {
+      "node_id": "a",
+      "node_ref": "lesson"
+    }
+  ],
+  "dependencies": [],
+  "unexpected": 1
+}

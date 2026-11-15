@@ -1,0 +1,10 @@
+{
+  "plan_id": "p-min",
+  "nodes": [
+    {
+      "node_id": "a",
+      "node_ref": "lesson"
+    }
+  ],
+  "dependencies": []
+}

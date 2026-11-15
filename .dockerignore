@@ -1,0 +1,21 @@
+# 构建上下文瘦身（仓库根目录 324MB 的 node_modules 必须排除）
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.pytest-tmp
+logs
+*.db
+*.db-wal
+*.db-shm
+*.zip
+.codeartsdoer
+node_modules
+web/node_modules
+web/dist
+tests
+docs
+deploy/.env

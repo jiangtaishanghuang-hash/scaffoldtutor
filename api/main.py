@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from fastapi import FastAPI
+
+from api.auth.config import load_auth_config
+from api.auth.seed import seed_demo_data
+from api.db import init_db
+from api.errors import register_exception_handlers
+from api.routes import auth, classes, health, plan_versions, turns
+from lightweight.routing import RoutingConfig
+
+logger = logging.getLogger("api")
+
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
+
+def configure_logging() -> None:
+    """进程级日志配置放在启动钩子里，import 本模块不产生副作用。
+
+    `logging.basicConfig` 在根 logger 已有 handler 时是空操作，因此
+    多个 TestClient 反复启动也不会重复添加 handler。
+    """
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    configure_logging()
+    load_auth_config()
+    logger.info("startup: auth configuration validated")
+    try:
+        routing = RoutingConfig.load()
+        unset_tiers = sorted(
+            name
+            for name, model in routing.tiers.items()
+            if not isinstance(model, str)
+            or not model.strip()
+            or model.strip().casefold() == "unset"
+            or model.strip().startswith("<")
+        )
+        if unset_tiers:
+            logger.warning(
+                "startup: model routing tiers still unset: %s",
+                ", ".join(unset_tiers),
+            )
+    except Exception:
+        logger.warning("startup: model routing config check skipped")
+    if init_db():
+        logger.info("startup: storage initialized (tables ready)")
+    else:
+        logger.error(
+            "startup: storage initialization failed; service running degraded"
+        )
+    created = seed_demo_data()
+    if created["classes"] or created["accounts"]:
+        logger.info(
+            "startup: seed data applied (classes=%s accounts=%s)",
+            created["classes"],
+            created["accounts"],
+        )
+    yield
+
+
+app = FastAPI(
+    title="CodeArts Agent Backend Skeleton",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.include_router(health.router)
+app.include_router(turns.router)
+app.include_router(plan_versions.router)
+app.include_router(auth.router)
+app.include_router(classes.router)
+register_exception_handlers(app)

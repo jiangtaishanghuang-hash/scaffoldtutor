@@ -1,0 +1,404 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import 'vant/es/toast/style'
+import {
+  createPlanVersion,
+  fetchCurrentPlan,
+  fetchPlanVersions,
+  fetchTeacherTurns,
+  rollbackPlanVersion,
+  type CurrentPlan,
+  type PlanMode,
+  type PlanVersion,
+  type TeacherTurn
+} from '@/api/planVersions'
+import { buildLoginRedirect } from '@/auth/redirect'
+import { useAuthStore } from '@/stores/auth'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+const turns = ref<TeacherTurn[]>([])
+const turnsLoading = ref(true)
+const selected = ref<TeacherTurn | null>(null)
+const versions = ref<PlanVersion[]>([])
+const currentPlan = ref<CurrentPlan | null>(null)
+const detailLoading = ref(false)
+const submitting = ref(false)
+
+const mode = ref<PlanMode>('suggest')
+const planJson = ref('')
+const reason = ref('')
+
+function failMessage(status: number, fallback: string): string {
+  if (status === 403) return '当前账号无权执行该操作'
+  if (status === 404) return '未找到相关记录'
+  if (status === 409) return '计划版本冲突，请刷新后重试'
+  if (status === 422) return '提交内容不合规，请检查后重试'
+  return fallback
+}
+
+function handleAuth(status: number): boolean {
+  if (status === 401) {
+    auth.clear()
+    void router.replace(buildLoginRedirect(route.fullPath))
+    return true
+  }
+  return false
+}
+
+async function loadTurns(): Promise<void> {
+  turnsLoading.value = true
+  const result = await fetchTeacherTurns()
+  turnsLoading.value = false
+  if (result.ok) {
+    turns.value = result.data ?? []
+    if (turns.value.length > 0) {
+      await selectTurn(turns.value[0])
+    }
+    return
+  }
+  if (!handleAuth(result.status)) {
+    showToast(failMessage(result.status, '回合列表加载失败'))
+  }
+}
+
+async function selectTurn(turn: TeacherTurn): Promise<void> {
+  selected.value = turn
+  detailLoading.value = true
+  versions.value = []
+  currentPlan.value = null
+  planJson.value = ''
+
+  const [versionResult, planResult] = await Promise.all([
+    fetchPlanVersions(turn.turnId),
+    fetchCurrentPlan(turn.turnId)
+  ])
+  detailLoading.value = false
+
+  if (versionResult.ok && versionResult.data) {
+    versions.value = versionResult.data.versions
+  } else if (handleAuth(versionResult.status)) {
+    return
+  }
+  if (planResult.ok && planResult.data) {
+    currentPlan.value = planResult.data
+  }
+}
+
+function parsePlan(): Record<string, unknown> | null {
+  const text = planJson.value.trim()
+  if (text === '') {
+    showToast('请填写计划 JSON（nodes / dependencies）')
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      showToast('计划必须是一个 JSON 对象')
+      return null
+    }
+    return parsed as Record<string, unknown>
+  } catch {
+    showToast('计划 JSON 解析失败，请检查格式')
+    return null
+  }
+}
+
+async function submit(): Promise<void> {
+  const turn = selected.value
+  if (turn === null || submitting.value) {
+    return
+  }
+  const plan = parsePlan()
+  if (plan === null) {
+    return
+  }
+  const trimmed = reason.value.trim()
+  if (mode.value === 'direct' && trimmed === '') {
+    showToast('代改必须填写理由')
+    return
+  }
+
+  submitting.value = true
+  const result = await createPlanVersion(turn.turnId, {
+    mode: mode.value,
+    plan,
+    reason: trimmed === '' ? undefined : trimmed
+  })
+  submitting.value = false
+
+  if (result.ok && result.data) {
+    showToast(
+      mode.value === 'suggest'
+        ? `已提交建议 v${result.data.version}，待边界生效`
+        : `已代改 v${result.data.version}，待边界生效`
+    )
+    planJson.value = ''
+    reason.value = ''
+    await selectTurn(turn)
+    return
+  }
+  if (!handleAuth(result.status)) {
+    showToast(failMessage(result.status, '提交失败，请稍后重试'))
+  }
+}
+
+async function rollback(target: PlanVersion): Promise<void> {
+  const turn = selected.value
+  if (turn === null || submitting.value) {
+    return
+  }
+  const trimmed = reason.value.trim()
+  if (trimmed === '') {
+    showToast('回滚必须填写理由')
+    return
+  }
+
+  submitting.value = true
+  const result = await rollbackPlanVersion(turn.turnId, target.version, trimmed)
+  submitting.value = false
+
+  if (result.ok && result.data) {
+    showToast(`已提交回滚 v${result.data.version}`)
+    reason.value = ''
+    await selectTurn(turn)
+    return
+  }
+  if (!handleAuth(result.status)) {
+    showToast(failMessage(result.status, '回滚失败，请稍后重试'))
+  }
+}
+
+onMounted(() => {
+  void loadTurns()
+})
+</script>
+
+<template>
+  <section class="plans">
+    <p class="plans__desc">
+      选择学生回合 → 查看当前计划与版本 → 提出调整建议或代改。变更在阶段/闸门边界生效，
+      不会打断学生当前节点。
+    </p>
+
+    <div class="plans__grid">
+      <aside class="plans__panel">
+        <h2 class="plans__panel-title">学生回合</h2>
+        <p v-if="turnsLoading" class="plans__state">正在加载…</p>
+        <p v-else-if="turns.length === 0" class="plans__state">暂无学生回合</p>
+        <ul v-else class="plans__list">
+          <li
+            v-for="turn in turns"
+            :key="turn.turnId"
+            class="plans__item"
+            :class="{ 'plans__item--active': selected?.turnId === turn.turnId }"
+            @click="selectTurn(turn)"
+          >
+            <span class="plans__item-title">{{ turn.studentName }}</span>
+            <span class="plans__item-sub">{{ turn.topic }}</span>
+            <span class="plans__item-meta">
+              {{ turn.status }} · v{{ turn.planVersion ?? '—' }}
+            </span>
+          </li>
+        </ul>
+      </aside>
+
+      <div class="plans__panel plans__panel--main">
+        <h2 class="plans__panel-title">当前计划</h2>
+        <p v-if="detailLoading" class="plans__state">正在加载…</p>
+        <p v-else-if="currentPlan === null" class="plans__state">请选择左侧回合</p>
+        <template v-else>
+          <p class="plans__summary">
+            版本 v{{ currentPlan.planVersion ?? '—' }} ·
+            节点 {{ currentPlan.nodeCount }} · 依赖 {{ currentPlan.dependencyCount }} ·
+            {{ currentPlan.available ? '内容可读' : '仅元数据' }}
+          </p>
+
+          <h3 class="plans__subtitle">版本历史</h3>
+          <ul class="plans__versions">
+            <li v-for="item in versions" :key="item.version" class="plans__version">
+              <span class="plans__version-tag">v{{ item.version }}</span>
+              <span class="plans__version-status">{{ item.status }}</span>
+              <span class="plans__version-meta">
+                {{ item.source }} · 节点 {{ item.nodeCount }} · 依赖 {{ item.dependencyCount }}
+              </span>
+              <span v-if="item.reason" class="plans__version-reason">{{ item.reason }}</span>
+              <van-button
+                v-if="item.status === 'applied'"
+                size="mini"
+                type="default"
+                @click="rollback(item)"
+              >
+                回滚到此版本
+              </van-button>
+            </li>
+          </ul>
+
+          <h3 class="plans__subtitle">调整计划</h3>
+          <div class="plans__form">
+            <div class="plans__modes">
+              <label class="plans__mode">
+                <input v-model="mode" type="radio" value="suggest" /> 建议（待采纳）
+              </label>
+              <label class="plans__mode">
+                <input v-model="mode" type="radio" value="direct" /> 代改（必填理由）
+              </label>
+            </div>
+            <van-field
+              v-model="planJson"
+              type="textarea"
+              rows="6"
+              autosize
+              placeholder='{"nodes":[{"node_id":"n1","node_ref":"lesson"}],"dependencies":[]}'
+            />
+            <van-field
+              v-model="reason"
+              type="textarea"
+              rows="2"
+              autosize
+              maxlength="500"
+              show-word-limit
+              placeholder="调整理由（代改/回滚必填）"
+            />
+            <van-button
+              type="primary"
+              block
+              round
+              :loading="submitting"
+              @click="submit"
+            >
+              提交调整
+            </van-button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.plans__desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #969799;
+}
+.plans__grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.plans__panel {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #ebedf0;
+  border-radius: 8px;
+}
+.plans__panel-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #323233;
+}
+.plans__subtitle {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #323233;
+}
+.plans__state {
+  margin: 0;
+  font-size: 13px;
+  color: #969799;
+}
+.plans__summary {
+  margin: 0;
+  font-size: 13px;
+  color: #646566;
+}
+.plans__list,
+.plans__versions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plans__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  cursor: pointer;
+  border: 1px solid #ebedf0;
+  border-radius: 6px;
+}
+.plans__item--active {
+  border-color: #1989fa;
+  background: #ecf5ff;
+}
+.plans__item-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #323233;
+}
+.plans__item-sub {
+  font-size: 12px;
+  color: #646566;
+}
+.plans__item-meta {
+  font-size: 12px;
+  color: #969799;
+}
+.plans__version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid #ebedf0;
+  border-radius: 6px;
+}
+.plans__version-tag {
+  font-weight: 600;
+  color: #323233;
+}
+.plans__version-status {
+  color: #1989fa;
+}
+.plans__version-meta {
+  color: #969799;
+}
+.plans__version-reason {
+  flex-basis: 100%;
+  color: #646566;
+}
+.plans__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.plans__modes {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+  color: #323233;
+}
+.plans__mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+</style>

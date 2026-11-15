@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 运行期生成的开发库（不入库）
+app.db
+*.db-journal
+*.db-wal
+
+.env
+# v1.5-R1 新增（T-17）
+*.db
+.pytest_cache/
+.pytest-tmp/
+logs/
+dist/
+node_modules/
+web/dist/
+web/node_modules/
+# 本地规格与工具产物（不入库，也别再让检索扫这两万九千行）
+.codeartsdoer/
+*.zip
+dsh-session-*.zip

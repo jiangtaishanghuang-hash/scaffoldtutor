@@ -1,0 +1,10 @@
+{
+  "tiers": {
+    "small": "unset",
+    "large": "unset"
+  },
+  "routes": [
+    { "stage": "plan", "tier": "large" },
+    { "stage": "hint", "tier": "small" }
+  ]
+}

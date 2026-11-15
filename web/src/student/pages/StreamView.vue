@@ -1,0 +1,133 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { apiClient } from '@/api/client'
+import type { NormalizedError } from '@/types'
+
+const route = useRoute()
+
+const chunks = ref<string[]>([])
+const loading = ref(true)
+const errorMessage = ref('')
+
+let controller: AbortController | undefined
+let active = true
+let nextSeq = 1
+// 乱序缓冲：收到 seq 超前的帧先存起来，等缺口补上再按序落屏。
+// 直接丢弃会让"丢一帧 = 后面全丢"，界面从此不再增长。
+const pending = new Map<number, string>()
+
+function currentTurnId(): string {
+  const raw = route.params.turnId
+  return Array.isArray(raw) ? (raw[0] ?? '') : raw
+}
+
+function flush(): void {
+  for (;;) {
+    const text = pending.get(nextSeq)
+    if (text === undefined) {
+      return
+    }
+    pending.delete(nextSeq)
+    chunks.value.push(text)
+    nextSeq += 1
+  }
+}
+
+function onChunk(chunk: { seq: number; text: string }): void {
+  if (chunk.seq < nextSeq) {
+    return
+  }
+  pending.set(chunk.seq, chunk.text)
+  flush()
+}
+
+function onDone(): void {
+  if (!active) {
+    return
+  }
+  // 收尾：若仍有缺口，按 seq 顺序把已收到的补上，避免整段内容丢失。
+  for (const seq of [...pending.keys()].sort((a, b) => a - b)) {
+    chunks.value.push(pending.get(seq) as string)
+  }
+  pending.clear()
+  loading.value = false
+}
+
+function onError(error: NormalizedError): void {
+  if (!active) {
+    return
+  }
+  loading.value = false
+  errorMessage.value = error.message
+}
+
+onMounted(() => {
+  const turnId = currentTurnId()
+  if (turnId === '') {
+    loading.value = false
+    errorMessage.value = '未找到相关记录'
+    return
+  }
+  controller = new AbortController()
+  void apiClient.streamTurn(
+    turnId,
+    { onChunk, onDone, onError },
+    controller.signal
+  )
+})
+
+onBeforeUnmount(() => {
+  active = false
+  controller?.abort()
+})
+</script>
+
+<template>
+  <section class="page">
+    <div class="page__body">
+      <div v-if="loading" class="page__loading">
+        <van-loading size="20px" vertical>正在生成</van-loading>
+      </div>
+      <p v-for="(text, index) in chunks" :key="index" class="page__chunk">
+        {{ text }}
+      </p>
+      <p v-if="errorMessage" class="page__error">{{ errorMessage }}</p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.page {
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+}
+.page__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.page__loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+  color: #969799;
+}
+.page__chunk {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #323233;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.page__error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #ee0a24;
+  background: #fff1f0;
+  border-radius: 6px;
+}
+</style>

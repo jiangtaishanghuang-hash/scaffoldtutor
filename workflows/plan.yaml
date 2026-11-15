@@ -1,0 +1,10 @@
+# 阶段清单：唯一声明位置
+# plan 与 hint 均在本文档声明，order 全局唯一
+
+stages:
+  - id: plan
+    order: 1
+    title: 计划生成
+  - id: hint
+    order: 2
+    title: 提示生成

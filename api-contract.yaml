@@ -1,0 +1,999 @@
+openapi: 3.1.0
+info:
+  title: CodeArts Agent Backend — 接口契约
+  version: 1.0.0
+  description: >
+    本文件是后端**唯一**的接口契约来源（tasks.md D4 / 铁律 22「契约三处一致」）。
+    实现（FastAPI 路由）、契约（本文件）、测试（tests/test_api_contract.py）三者必须一致：
+    少一个端点、多一个字段、改一个状态码，`tests/test_api_contract.py` 必须跑红。
+    修改顺序固定为：先改本文件 → 再改实现 → 再改测试；不允许只改实现。
+servers:
+  - url: http://127.0.0.1:8000
+    description: 本地开发
+tags:
+  - name: health
+  - name: auth
+  - name: classes
+  - name: turns
+  - name: plan-versions
+
+paths:
+  /health:
+    get:
+      operationId: health
+      tags: [health]
+      summary: 就绪探针（含存储写探针）
+      responses:
+        '200':
+          description: 服务与存储均就绪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: 登录（账号维度 5 次/5 分钟，IP 维度 20 次/5 分钟）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功，写入 HttpOnly 会话 Cookie
+          headers:
+            Set-Cookie:
+              description: 会话 Cookie（HttpOnly + SameSite=Lax）
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: 登出（递增 session_epoch，旧 Cookie 立即失效）
+      responses:
+        '200':
+          description: 已登出
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/me:
+    get:
+      operationId: me
+      tags: [auth]
+      summary: 当前登录主体
+      responses:
+        '200':
+          description: 当前主体信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/classes:
+    get:
+      operationId: listClasses
+      tags: [classes]
+      summary: 教师可见的班级（按 turn_scope 行级过滤）
+      responses:
+        '200':
+          description: 班级列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/classes/{class_id}:
+    get:
+      operationId: getClass
+      tags: [classes]
+      summary: 班级详情
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: 班级详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/classes/{class_id}/students:
+    get:
+      operationId: listClassStudents
+      tags: [classes]
+      summary: 班级学生名册
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: 学生列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/turns:
+    post:
+      operationId: createTurn
+      tags: [turns]
+      summary: 学生创建回合（服务端幂等：同 key 重放返回同一回合）
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >
+            1–128 个可打印 ASCII 字符。缺失或空白 → 按旧路径新建；超长 → 同样按旧路径新建；
+            含非法字符 → 422。相同 (student_id, key) 的重放返回首次创建的回合并带
+            `Idempotent-Replay: true` 响应头，且不会重复写 TURN_CREATED 事件。
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TurnCreateRequest'
+      responses:
+        '201':
+          description: 回合已创建（或幂等重放）
+          headers:
+            Idempotent-Replay:
+              description: 仅重放时出现，值为 `true`
+              schema:
+                type: string
+                enum: ['true']
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      operationId: listTurns
+      tags: [turns]
+      summary: 教师查看本班回合
+      parameters:
+        - name: student_id
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 回合列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherTurnListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/turns/{turn_id}:
+    get:
+      operationId: getTurn
+      tags: [turns]
+      summary: 回合详情（嵌套响应，见 spec D2）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 回合详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+
+  /api/turns/{turn_id}/plan:
+    get:
+      operationId: getCurrentPlan
+      tags: [turns]
+      summary: 当前计划（可指定历史版本）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: plan_version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 计划内容
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentPlanResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/turns/{turn_id}/events:
+    get:
+      operationId: listTurnEvents
+      tags: [turns]
+      summary: 事件列表（按 seq 升序）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: after_seq
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: 事件数组（裸数组，无 envelope）
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TurnEventItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+
+  /api/turns/{turn_id}/stream:
+    get:
+      operationId: streamTurn
+      tags: [turns]
+      summary: 回合事件流（SSE；FR-E-08 明确不支持 Last-Event-ID 续传）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: >
+            text/event-stream。帧为 chunk / done / error 三种；响应头带
+            `Cache-Control: no-store` 与 `X-Accel-Buffering: no`。
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: ['no-store']
+            X-Accel-Buffering:
+              schema:
+                type: string
+                enum: ['no']
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+
+  /api/turns/{turn_id}/stream/lightweight:
+    get:
+      operationId: streamTurnLightweight
+      tags: [turns]
+      summary: 轻量化流式生成（stage 路由 + 正/负缓存 + 记录）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: stage
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2000
+        - name: schema_name
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: agent_id
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+            default: lightweight
+      responses:
+        '200':
+          description: >
+            text/event-stream。首帧前先做四道守卫：回合不存在 → 404；
+            主体无 class_id / scope 非法 / schema 未注册 → 422；
+            stage 未登记 → ROUTE_STAGE_INVALID 帧；路由配置缺失 → ROUTE_CONFIG_INVALID 帧。
+            超时（15s）发 STREAM_TIMEOUT 帧。
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/turns/{turn_id}/plan-versions:
+    get:
+      operationId: listPlanVersions
+      tags: [plan-versions]
+      summary: 计划版本历史（仅教师）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanVersionListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+    post:
+      operationId: createPlanVersion
+      tags: [plan-versions]
+      summary: 追加或代改计划版本（仅教师；direct 必须给理由）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanVersionCreateRequest'
+      responses:
+        '201':
+          description: 新版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanVersionView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/turns/{turn_id}/plan-versions/{version}/rollback:
+    post:
+      operationId: rollbackPlanVersion
+      tags: [plan-versions]
+      summary: 回滚到指定版本（仅教师）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanVersionRollbackRequest'
+      responses:
+        '201':
+          description: 回滚产生的新版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanVersionView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/turns/{turn_id}/plan-versions/compare:
+    get:
+      operationId: comparePlanVersions
+      tags: [plan-versions]
+      summary: 比较两个版本（仅教师）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: from_version
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: to_version
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 差异
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanDiffResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+components:
+  parameters:
+    TurnId:
+      name: turn_id
+      in: path
+      required: true
+      schema:
+        type: string
+    ClassId:
+      name: class_id
+      in: path
+      required: true
+      schema:
+        type: string
+
+  responses:
+    Unauthorized:
+      description: 未登录或会话失效（AUTH_REQUIRED）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: 角色不足（ROLE_FORBIDDEN）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 目标不存在或不可见（NOT_FOUND）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TurnNotFound:
+      description: 回合不存在或不可见（TURN_NOT_FOUND；不可见与不存在返回同一码，防枚举）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: 请求校验失败（VALIDATION_ERROR，含 pydantic 字段路径）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: 触发限流（AUTH_RATE_LIMITED）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    StorageUnavailable:
+      description: 存储不可用（STORAGE_UNAVAILABLE）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: >
+        状态冲突（PLAN_APPLY_NOT_PENDING / SEQ_CONFLICT / STATE_INCONSISTENT）。
+        `error` 对象内附 `current_plan_version` 等上下文，不另起顶层字段。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+
+    HealthResponse:
+      type: object
+      required: [status, storage]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        storage:
+          type: string
+          enum: [ready, unavailable]
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+    UserInfo:
+      type: object
+      required: [user_id, username, display_name, role, class_id, class_name]
+      properties:
+        user_id:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
+          enum: [student, teacher]
+        class_id:
+          type: string
+        class_name:
+          type: string
+    LoginResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserInfo'
+    MeResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserInfo'
+    LogoutResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+
+    ClassInfo:
+      type: object
+      required: [class_id, name]
+      properties:
+        class_id:
+          type: string
+        name:
+          type: string
+    ClassListResponse:
+      type: object
+      required: [classes]
+      properties:
+        classes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassInfo'
+    ClassDetail:
+      type: object
+      required: [class_id, name, teacher_id]
+      properties:
+        class_id:
+          type: string
+        name:
+          type: string
+        teacher_id:
+          type: string
+    ClassDetailResponse:
+      type: object
+      required: [class]
+      properties:
+        class:
+          $ref: '#/components/schemas/ClassDetail'
+    StudentInfo:
+      type: object
+      required: [user_id, username, display_name]
+      properties:
+        user_id:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+    StudentListResponse:
+      type: object
+      required: [students]
+      properties:
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentInfo'
+
+    TurnCreateRequest:
+      type: object
+      required: [student_id, topic]
+      additionalProperties: false
+      properties:
+        student_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 500
+    TurnStatus:
+      type: string
+      enum: [DRAFT, READY, RUNNING, PENDING_GATE, DONE, FAILED]
+    TurnResponse:
+      type: object
+      required: [turn_id, student_id, topic, status]
+      properties:
+        turn_id:
+          type: string
+        student_id:
+          type: string
+        topic:
+          type: string
+        status:
+          $ref: '#/components/schemas/TurnStatus'
+    TurnDetailTurn:
+      type: object
+      required: [id, student_id, status, created_at]
+      properties:
+        id:
+          type: string
+        student_id:
+          type: string
+        plan_version:
+          type: [integer, 'null']
+        status:
+          $ref: '#/components/schemas/TurnStatus'
+        created_at:
+          type: string
+    TurnDetailEvents:
+      type: object
+      required: [count, last_seq]
+      properties:
+        count:
+          type: integer
+        last_seq:
+          type: integer
+    TurnDetailGate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    TurnDetailResponse:
+      type: object
+      required: [turn, events]
+      properties:
+        turn:
+          $ref: '#/components/schemas/TurnDetailTurn'
+        steps:
+          type: array
+          items:
+            type: object
+        events:
+          $ref: '#/components/schemas/TurnDetailEvents'
+        gate:
+          oneOf:
+            - $ref: '#/components/schemas/TurnDetailGate'
+            - type: 'null'
+    TurnEventItem:
+      type: object
+      required: [event_id, type, payload, seq, created_at]
+      properties:
+        event_id:
+          type: string
+        type:
+          type: string
+          enum:
+            - TURN_CREATED
+            - PLAN_VALIDATED
+            - STEP_STARTED
+            - STEP_COMPLETED
+            - GATE_RESOLVED
+            - TURN_FAILED
+        payload:
+          type: object
+        seq:
+          type: integer
+        created_at:
+          type: string
+    TeacherTurnItem:
+      type: object
+      required: [turn_id, student_id, student_name, topic, status, updated_at]
+      properties:
+        turn_id:
+          type: string
+        student_id:
+          type: string
+        student_name:
+          type: string
+        topic:
+          type: string
+        status:
+          type: string
+        plan_version:
+          type: [integer, 'null']
+        updated_at:
+          type: string
+    TeacherTurnListResponse:
+      type: object
+      properties:
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherTurnItem'
+
+    CurrentPlanBody:
+      type: object
+      properties:
+        plan_id:
+          type: [string, 'null']
+        nodes:
+          type: array
+          items:
+            type: object
+        dependencies:
+          type: array
+          items:
+            type: object
+    CurrentPlanResponse:
+      type: object
+      required: [turn_id, content_state, available, plan]
+      properties:
+        turn_id:
+          type: string
+        plan_version:
+          type: [integer, 'null']
+        content_state:
+          type: string
+        available:
+          type: boolean
+        plan:
+          $ref: '#/components/schemas/CurrentPlanBody'
+        source:
+          type: [string, 'null']
+        applied_at:
+          type: [string, 'null']
+
+    PlanVersionCreateRequest:
+      type: object
+      required: [mode, plan]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [suggest, direct]
+        plan:
+          type: object
+        reason:
+          type: [string, 'null']
+          maxLength: 500
+    PlanVersionRollbackRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: [string, 'null']
+          maxLength: 500
+    PlanVersionView:
+      type: object
+      required: [version, status, source, content_state]
+      properties:
+        version:
+          type: integer
+        status:
+          type: string
+        source:
+          type: string
+        content_state:
+          type: string
+        reason:
+          type: [string, 'null']
+        created_by:
+          type: [string, 'null']
+        created_at:
+          type: [string, 'null']
+        applied_at:
+          type: [string, 'null']
+        superseded_by:
+          type: [integer, 'null']
+        rebased_from:
+          type: [integer, 'null']
+        node_count:
+          type: integer
+        dependency_count:
+          type: integer
+    PlanVersionListResponse:
+      type: object
+      required: [turn_id, turn_status]
+      properties:
+        turn_id:
+          type: string
+        current_plan_version:
+          type: [integer, 'null']
+        turn_status:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanVersionView'
+
+    DiffNodeItem:
+      type: object
+      required: [node_id]
+      properties:
+        node_id:
+          type: string
+        node_ref:
+          type: [string, 'null']
+        title:
+          type: [string, 'null']
+    DiffNodeModified:
+      type: object
+      required: [node_id, changes]
+      properties:
+        node_id:
+          type: string
+        changes:
+          type: object
+    DiffDependency:
+      type: object
+      required: [from_node, to_node]
+      properties:
+        from_node:
+          type: string
+        to_node:
+          type: string
+    PlanDiffNodes:
+      type: object
+      properties:
+        added:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffNodeItem'
+        removed:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffNodeItem'
+        modified:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffNodeModified'
+    PlanDiffDependencies:
+      type: object
+      properties:
+        added:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffDependency'
+        removed:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffDependency'
+    PlanDiffResponse:
+      type: object
+      required:
+        - turn_id
+        - from_version
+        - to_version
+        - available
+        - from_content_state
+        - to_content_state
+        - nodes
+        - dependencies
+        - summary
+      properties:
+        turn_id:
+          type: string
+        from_version:
+          type: integer
+        to_version:
+          type: integer
+        available:
+          type: boolean
+        from_content_state:
+          type: string
+        to_content_state:
+          type: string
+        nodes:
+          $ref: '#/components/schemas/PlanDiffNodes'
+        dependencies:
+          $ref: '#/components/schemas/PlanDiffDependencies'
+        summary:
+          type: object
+          additionalProperties:
+            type: integer

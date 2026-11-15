@@ -1,0 +1,187 @@
+-- 结构版本基线：用于契约同步与结构冲突检测（非业务数据）
+CREATE TABLE IF NOT EXISTS schema_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- 回合
+CREATE TABLE IF NOT EXISTS turns (
+  turn_id      TEXT PRIMARY KEY,
+  student_id   TEXT NOT NULL,
+  topic        TEXT NOT NULL CHECK (length(trim(topic)) > 0),
+  status       TEXT NOT NULL DEFAULT 'DRAFT'
+               CHECK (status IN ('DRAFT', 'READY', 'RUNNING', 'PENDING_GATE', 'DONE', 'FAILED')),
+  seq          INTEGER NOT NULL DEFAULT 0 CHECK (seq >= 0),
+  plan_version INTEGER,
+  client_request_id TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+
+-- 步骤（本卡不写业务值）
+CREATE TABLE IF NOT EXISTS steps (
+  step_id    TEXT PRIMARY KEY,
+  turn_id    TEXT NOT NULL REFERENCES turns(turn_id),
+  node_ref   TEXT,
+  status     TEXT NOT NULL CHECK (status IN ('PENDING', 'RUNNING', 'DONE')),
+  order_no   INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (turn_id, order_no)
+);
+
+-- 事件（审计与流式的共同基础）
+CREATE TABLE IF NOT EXISTS events (
+  event_id   TEXT PRIMARY KEY,
+  turn_id    TEXT NOT NULL REFERENCES turns(turn_id),
+  type       TEXT NOT NULL
+             CHECK (type IN ('TURN_CREATED', 'PLAN_VALIDATED', 'STEP_STARTED',
+                             'STEP_COMPLETED', 'GATE_RESOLVED', 'TURN_FAILED')),
+  payload    TEXT NOT NULL,
+  seq        INTEGER NOT NULL CHECK (seq >= 0),
+  created_at TEXT NOT NULL,
+  UNIQUE (turn_id, seq)
+);
+
+-- 闸门（本卡仅保证初始待闸门）
+CREATE TABLE IF NOT EXISTS gates (
+  gate_id      TEXT PRIMARY KEY,
+  turn_id      TEXT NOT NULL REFERENCES turns(turn_id),
+  state        TEXT NOT NULL DEFAULT 'PENDING_GATE',
+  submitted_at TEXT,
+  payload_ref  TEXT,
+  CHECK (submitted_at IS NOT NULL OR state = 'PENDING_GATE')
+);
+
+-- 记忆（强制可溯源）
+CREATE TABLE IF NOT EXISTS memory (
+  memory_id  TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL,
+  content    TEXT NOT NULL CHECK (length(trim(content)) > 0),
+  source_ref TEXT NOT NULL CHECK (length(trim(source_ref)) > 0),
+  created_at TEXT NOT NULL
+);
+
+-- 知识卡片（scope 为检索前权限下推预留）
+CREATE TABLE IF NOT EXISTS kb_cards (
+  card_id    TEXT PRIMARY KEY,
+  kb_id      TEXT NOT NULL,
+  title      TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  content    TEXT NOT NULL CHECK (length(trim(content)) > 0),
+  scope      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- 索引：面向后续查询（不减损本卡功能）
+CREATE INDEX IF NOT EXISTS idx_turns_student  ON turns(student_id);
+CREATE INDEX IF NOT EXISTS idx_steps_turn     ON steps(turn_id);
+CREATE INDEX IF NOT EXISTS idx_events_turn_seq ON events(turn_id, seq);
+CREATE INDEX IF NOT EXISTS idx_gates_turn     ON gates(turn_id);
+CREATE INDEX IF NOT EXISTS idx_memory_student ON memory(student_id);
+CREATE INDEX IF NOT EXISTS idx_kb_cards_scope ON kb_cards(kb_id, scope);
+
+-- 建回合幂等键：同一学生同一请求键只允许一个回合（NULL 不参与唯一）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_turns_student_request
+    ON turns(student_id, client_request_id)
+    WHERE client_request_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS classes (
+  class_id   TEXT PRIMARY KEY,
+  name       TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64),
+  teacher_id TEXT NOT NULL CHECK (length(trim(teacher_id)) > 0),
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_classes_teacher ON classes(teacher_id);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  user_id         TEXT PRIMARY KEY,
+  username        TEXT NOT NULL UNIQUE CHECK (length(username) BETWEEN 3 AND 64),
+  display_name    TEXT NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 64),
+  role            TEXT NOT NULL CHECK (role IN ('student', 'teacher')),
+  class_id        TEXT NOT NULL REFERENCES classes(class_id),
+  password_digest TEXT NOT NULL CHECK (length(password_digest) > 0),
+  session_epoch   INTEGER NOT NULL DEFAULT 0 CHECK (session_epoch >= 0),
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_accounts_class ON accounts(class_id);
+CREATE INDEX IF NOT EXISTS idx_accounts_role  ON accounts(role);
+-- 计划版本（追加式：内容写入后不可更新，只允许状态迁移）
+CREATE TABLE IF NOT EXISTS plan_versions (
+  version_id    TEXT PRIMARY KEY,
+  turn_id       TEXT NOT NULL REFERENCES turns(turn_id),
+  version       INTEGER NOT NULL CHECK (version >= 1),
+  status        TEXT NOT NULL
+                CHECK (status IN ('pending', 'applied', 'superseded')),
+  source        TEXT NOT NULL
+                CHECK (source IN ('initial', 'suggest', 'direct', 'rollback')),
+  plan_content  TEXT NOT NULL CHECK (length(plan_content) > 0),
+  content_state TEXT NOT NULL DEFAULT 'complete'
+                CHECK (content_state IN ('complete', 'metadata_only')),
+  reason        TEXT,
+  created_by    TEXT NOT NULL CHECK (length(trim(created_by)) > 0),
+  created_at    TEXT NOT NULL,
+  applied_at    TEXT,
+  superseded_by INTEGER CHECK (superseded_by IS NULL OR superseded_by >= 1),
+  rebased_from  INTEGER CHECK (rebased_from IS NULL OR rebased_from >= 1),
+  UNIQUE (turn_id, version),
+  CHECK (status <> 'applied'    OR applied_at IS NOT NULL),
+  CHECK (status <> 'superseded' OR superseded_by IS NOT NULL),
+  CHECK (source NOT IN ('direct', 'rollback')
+         OR (reason IS NOT NULL AND length(trim(reason)) BETWEEN 1 AND 500))
+);
+
+CREATE INDEX IF NOT EXISTS idx_plan_versions_turn
+  ON plan_versions(turn_id, version DESC);
+
+-- 知识库（归属教师不可转移；唯一性由部分唯一索引承担，表内不写 UNIQUE）
+CREATE TABLE IF NOT EXISTS kb_libraries (
+  kb_id            TEXT PRIMARY KEY,
+  owner_teacher_id TEXT NOT NULL,
+  name             TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 100),
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  deleted_at       TEXT,
+  idempotency_key  TEXT,
+  CHECK (length(kb_id) BETWEEN 1 AND 64),
+  CHECK (length(trim(owner_teacher_id)) > 0)
+);
+
+-- 知识库可见范围（权限唯一事实来源；主键即去重）
+CREATE TABLE IF NOT EXISTS kb_library_scopes (
+  kb_id    TEXT NOT NULL,
+  class_id TEXT NOT NULL,
+  PRIMARY KEY (kb_id, class_id),
+  CHECK (length(trim(kb_id)) > 0),
+  CHECK (length(trim(class_id)) > 0)
+);
+
+-- 越权留痕（与目标弱引用；枚举须与 api/kb/constants.py 严格一致）
+CREATE TABLE IF NOT EXISTS kb_denied_events (
+  event_id     TEXT PRIMARY KEY,
+  event_type   TEXT NOT NULL CHECK (event_type = 'KB_ACCESS_DENIED'),
+  subject_id   TEXT NOT NULL CHECK (length(trim(subject_id)) > 0),
+  subject_role TEXT NOT NULL CHECK (subject_role IN ('student', 'teacher')),
+  target_kind  TEXT NOT NULL CHECK (target_kind IN ('kb', 'card')),
+  target_id    TEXT NOT NULL CHECK (length(trim(target_id)) > 0),
+  reason       TEXT NOT NULL
+               CHECK (reason IN ('out_of_scope', 'not_published', 'owner_mismatch', 'unknown')),
+  entry        TEXT NOT NULL CHECK (length(trim(entry)) > 0),
+  created_at   TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_kb_libraries_owner_name
+  ON kb_libraries (owner_teacher_id, name)
+  WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_kb_libraries_owner_idem
+  ON kb_libraries (owner_teacher_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_kb_libraries_owner
+  ON kb_libraries (owner_teacher_id, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_kb_scopes_class
+  ON kb_library_scopes (class_id, kb_id);
+CREATE INDEX IF NOT EXISTS idx_kb_denied_subject
+  ON kb_denied_events (subject_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_kb_denied_target
+  ON kb_denied_events (target_kind, target_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_plan_versions_single_pending
+  ON plan_versions(turn_id) WHERE status = 'pending';

@@ -1,0 +1,10 @@
+{
+  "tiers": {
+    "small": "<small-model-id>",
+    "large": "<large-model-id>"
+  },
+  "routes": [
+    { "stage": "plan", "tier": "large" },
+    { "stage": "hint", "tier": "small" }
+  ]
+}

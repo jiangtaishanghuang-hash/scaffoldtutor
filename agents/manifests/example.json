@@ -1,0 +1,10 @@
+{
+  "agent_id": "example_reviewer",
+  "model": "gpt-4o-mini",
+  "temperature": 0.2,
+  "timeout_s": 6,
+  "budget_tokens": 800,
+  "output_schema": "ExampleOutput",
+  "prompt": "../prompts/example.txt",
+  "description": "T7 示例 Agent，仅用于加载与测试，不参与业务"
+}
