@@ -148,6 +148,42 @@ def _ensure_kb_indexes(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+# 老库在 executescript 之前必须先补的列：schema.sql 里的 CREATE INDEX
+# 会直接引用这些列，列缺失时整份脚本在建索引处失败，后面的补列迁移就跑不到。
+_LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    ("turns", (("plan_version", "INTEGER"), ("client_request_id", "TEXT"))),
+    ("kb_libraries", (("deleted_at", "TEXT"), ("idempotency_key", "TEXT"))),
+    ("kb_cards", _KB_CARD_COLUMNS),
+)
+
+
+def _add_missing_columns(
+    conn: sqlite3.Connection,
+    table: str,
+    columns: tuple[tuple[str, str], ...],
+) -> None:
+    """只对已存在的表做最小 ALTER；表不存在时交给 schema.sql 建全。"""
+    if _table_sql(conn, table) is None:
+        return
+    existing = {
+        str(row["name"])
+        for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+    }
+    for name, declaration in columns:
+        if name in existing:
+            continue
+        try:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column name" not in str(exc).lower():
+                raise
+
+
+def _repair_legacy_columns(conn: sqlite3.Connection) -> None:
+    for table, columns in _LEGACY_COLUMN_REPAIRS:
+        _add_missing_columns(conn, table, columns)
+
+
 def _checked_values(sql: str, column: str) -> list[str] | None:
     pattern = re.compile(
         rf"CHECK\s*\(\s*{re.escape(column)}\s+IN\s*\(([^)]*)\)", re.IGNORECASE
@@ -296,6 +332,9 @@ def init_db() -> bool:
         schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
         conn = get_connection()
         try:
+            # 老库先补列，再整份执行 schema.sql：否则 CREATE INDEX 会引用
+            # 尚未补上的列，报 "no such column" 并中断启动。
+            _repair_legacy_columns(conn)
             conn.executescript(schema_sql)
             _ensure_turns_plan_version_column(conn)
             _ensure_turns_client_request_id_column(conn)

@@ -175,3 +175,149 @@ class TeacherTurnItem(BaseModel):
 
 class TeacherTurnListResponse(BaseModel):
     turns: list[TeacherTurnItem] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------- 知识库
+
+
+class KbScopeRequest(BaseModel):
+    """可见范围：班级集合，必须显式给出且不可静默收窄。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    class_ids: list[str] = Field(
+        min_length=1,
+        max_length=50,
+        description="可见该知识库的班级标识集合；至少一个，禁止空集",
+    )
+
+    @field_validator("class_ids")
+    @classmethod
+    def _reject_blank_ids(cls, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value]
+        if any(not item for item in cleaned):
+            raise ValueError("class_ids must not contain blank values")
+        return cleaned
+
+
+class KbSearchItem(BaseModel):
+    card_id: str
+    kb_id: str
+    title: str
+    snippet: str = Field(description="正文摘要，最多 200 字符，不含完整正文")
+    updated_at: str
+
+
+class KbSearchResponse(BaseModel):
+    items: list[KbSearchItem] = Field(default_factory=list)
+    page: int = Field(description="页码，从 1 开始")
+    page_size: int = Field(description="每页条数，缺省 20，上限 50")
+    total: int = Field(description="权限过滤后的命中总数，不是库内总数")
+
+
+class KbLibraryCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)
+    scope: KbScopeRequest
+
+    @field_validator("name")
+    @classmethod
+    def _reject_blank_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("must not be blank")
+        return stripped
+
+
+class KbLibraryUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    scope: KbScopeRequest | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _reject_blank_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("must not be blank")
+        return stripped
+
+
+class KbLibraryView(BaseModel):
+    kb_id: str
+    name: str
+    class_ids: list[str] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class KbLibraryListResponse(BaseModel):
+    items: list[KbLibraryView] = Field(default_factory=list)
+    page: int = Field(description="页码，从 1 开始")
+    page_size: int = Field(description="每页条数，缺省 20，上限 50")
+    total: int = Field(description="当前教师可见的知识库总数")
+
+
+class KbLibraryDeleteResponse(BaseModel):
+    kb_id: str
+    deleted: bool
+
+
+class KbCardCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    card_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=20000)
+    published: bool = Field(default=False, description="是否发布；未发布卡片不进入检索")
+
+    @field_validator("card_id", "title", "content")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("must not be blank")
+        return stripped
+
+
+class KbCardUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str | None = Field(default=None, min_length=1, max_length=20000)
+    published: bool | None = None
+
+    @field_validator("title", "content")
+    @classmethod
+    def _reject_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("must not be blank")
+        return stripped
+
+
+class KbCardView(BaseModel):
+    card_id: str
+    kb_id: str
+    title: str
+    content: str
+    published: bool
+    updated_at: str
+
+
+class KbCardListResponse(BaseModel):
+    items: list[KbCardView] = Field(default_factory=list)
+    page: int = Field(description="页码，从 1 开始")
+    page_size: int = Field(description="每页条数，缺省 20，上限 50")
+    total: int = Field(description="该知识库下的卡片总数")
+
+
+class KbCardDeleteResponse(BaseModel):
+    card_id: str
+    deleted: bool

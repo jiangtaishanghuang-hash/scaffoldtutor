@@ -23,3 +23,13 @@ web/node_modules/
 .codeartsdoer/
 *.zip
 dsh-session-*.zip
+# 本地临时目录与缓存（2026-11-16 整理）
+.pytest-tmp*/
+.tmp-*/
+.pt-*/
+.tmplegacy/
+.ruff_cache/
+.coverage
+.arts/
+.merkle-snapshot.json
+.env.example.bak-*

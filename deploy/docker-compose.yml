@@ -22,7 +22,8 @@ services:
       dockerfile: deploy/web.Dockerfile
     image: scaffoldtutor-web:0.1
     ports:
-      - "80:80"
+      # 宿主机 80 已被 Dify 的 nginx 占用，这里改用 8080；如无冲突可改回 "80:80"
+      - "8080:80"
     depends_on:
       - backend
     restart: unless-stopped

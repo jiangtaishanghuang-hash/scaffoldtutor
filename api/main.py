@@ -8,9 +8,9 @@ from fastapi import FastAPI
 
 from api.auth.config import load_auth_config
 from api.auth.seed import seed_demo_data
-from api.db import init_db
+from api.db import init_db, kb_schema_ok
 from api.errors import register_exception_handlers
-from api.routes import auth, classes, health, plan_versions, turns
+from api.routes import auth, classes, health, kb, plan_versions, turns
 from lightweight.routing import RoutingConfig
 
 logger = logging.getLogger("api")
@@ -51,6 +51,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("startup: model routing config check skipped")
     if init_db():
         logger.info("startup: storage initialized (tables ready)")
+        if not kb_schema_ok():
+            logger.warning(
+                "startup: knowledge base disabled by schema self-check"
+            )
     else:
         logger.error(
             "startup: storage initialization failed; service running degraded"
@@ -76,4 +80,5 @@ app.include_router(turns.router)
 app.include_router(plan_versions.router)
 app.include_router(auth.router)
 app.include_router(classes.router)
+app.include_router(kb.router)
 register_exception_handlers(app)

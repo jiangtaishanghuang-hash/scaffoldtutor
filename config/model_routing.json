@@ -1,10 +1,16 @@
 {
   "tiers": {
-    "small": "unset",
-    "large": "unset"
+    "small": "glm-4-flash",
+    "large": "glm-4-flash"
   },
   "routes": [
-    { "stage": "plan", "tier": "large" },
-    { "stage": "hint", "tier": "small" }
+    {
+      "stage": "plan",
+      "tier": "large"
+    },
+    {
+      "stage": "hint",
+      "tier": "small"
+    }
   ]
 }

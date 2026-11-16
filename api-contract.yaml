@@ -504,6 +504,466 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /api/kb/search:
+    get:
+      operationId: searchKbCards
+      tags: [kb]
+      summary: 检索知识库卡片（权限片段下推，命中总数即可见总数）
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          description: 关键词，去除首尾空白后 1–200 字符；空值 422 KB_KEYWORD_INVALID
+          schema:
+            type: string
+            maxLength: 200
+        - name: kb_id
+          in: query
+          required: false
+          description: 限定知识库；越权或不存在时返回空集并留痕
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          description: 每页条数，缺省 20，上限 50；越界 422 KB_PAGE_SIZE_INVALID
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: 命中卡片（snippet 最多 200 字符，不含完整正文）
+          headers:
+            Cache-Control:
+              description: 固定 `no-store`
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              description: 固定 `Authorization`
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSearchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/kb/libraries:
+    get:
+      operationId: listKbLibraries
+      tags: [kb]
+      summary: 教师查看自己可见的知识库
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: 知识库列表
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLibraryListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    post:
+      operationId: createKbLibrary
+      tags: [kb]
+      summary: 教师创建知识库（服务端幂等：同 key 重放返回同一知识库）
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >
+            1–128 个可打印 ASCII 字符。缺失或空白 → 正常新建；同键同内容重放返回首次创建的知识库并带
+            `Idempotent-Replay: true`、状态码 200；同键不同内容 → 409 KB_IDEMPOTENCY_CONFLICT。
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbLibraryCreateRequest'
+      responses:
+        '201':
+          description: 知识库已创建（重放时为 200）
+          headers:
+            Idempotent-Replay:
+              description: 仅重放时出现，值为 `true`
+              schema:
+                type: string
+                enum: ['true']
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLibraryView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >
+            名称冲突（KB_NAME_CONFLICT）或幂等键内容冲突（KB_IDEMPOTENCY_CONFLICT）。
+            同一教师下知识库名称唯一。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/kb/libraries/{kb_id}:
+    get:
+      operationId: getKbLibrary
+      tags: [kb]
+      summary: 教师查看知识库详情
+      parameters:
+        - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: 知识库详情
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLibraryView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    patch:
+      operationId: updateKbLibrary
+      tags: [kb]
+      summary: 教师改名或改可见范围（未给出的字段保持不变）
+      parameters:
+        - $ref: '#/components/parameters/KbId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbLibraryUpdateRequest'
+      responses:
+        '200':
+          description: 更新后的知识库
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLibraryView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 改名后与其他知识库重名（KB_NAME_CONFLICT）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      operationId: deleteKbLibrary
+      tags: [kb]
+      summary: 教师删除知识库（逻辑删除，其卡片同时不可见）
+      parameters:
+        - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: 删除结果（不用 204，保留最小响应体）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbLibraryDeleteResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/kb/libraries/{kb_id}/cards:
+    get:
+      operationId: listKbCards
+      tags: [kb]
+      summary: 教师查看知识库下的卡片
+      parameters:
+        - $ref: '#/components/parameters/KbId'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: 卡片列表
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCardListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    post:
+      operationId: createKbCard
+      tags: [kb]
+      summary: 教师创建卡片（card_id 由调用方给定，服务端幂等）
+      parameters:
+        - $ref: '#/components/parameters/KbId'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >
+            同键同内容重放返回首次创建的卡片并带 `Idempotent-Replay: true`、状态码 200；
+            同键不同内容或同 card_id 不同内容 → 409 KB_CARD_CONFLICT。
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbCardCreateRequest'
+      responses:
+        '201':
+          description: 卡片已创建（重放时为 200）
+          headers:
+            Idempotent-Replay:
+              description: 仅重放时出现，值为 `true`
+              schema:
+                type: string
+                enum: ['true']
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCardView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 卡片内容冲突（KB_CARD_CONFLICT）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/kb/cards/{card_id}:
+    get:
+      operationId: getKbCard
+      tags: [kb]
+      summary: 教师查看单张卡片
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '200':
+          description: 卡片详情
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCardView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    patch:
+      operationId: updateKbCard
+      tags: [kb]
+      summary: 教师改标题/正文/发布状态（未给出的字段保持不变）
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbCardUpdateRequest'
+      responses:
+        '200':
+          description: 更新后的卡片
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            Vary:
+              schema:
+                type: string
+                enum: [Authorization]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCardView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      operationId: deleteKbCard
+      tags: [kb]
+      summary: 教师删除卡片（逻辑删除，立即退出检索）
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '200':
+          description: 删除结果（不用 204）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbCardDeleteResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
 components:
   parameters:
     TurnId:
@@ -514,6 +974,18 @@ components:
         type: string
     ClassId:
       name: class_id
+      in: path
+      required: true
+      schema:
+        type: string
+    KbId:
+      name: kb_id
+      in: path
+      required: true
+      schema:
+        type: string
+    CardId:
+      name: card_id
       in: path
       required: true
       schema:
@@ -997,3 +1469,178 @@ components:
           type: object
           additionalProperties:
             type: integer
+
+    KbScopeRequest:
+      type: object
+      required: [class_ids]
+      properties:
+        class_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: 可见该知识库的班级标识集合；至少一个，禁止空集
+          items:
+            type: string
+
+    KbSearchItem:
+      type: object
+      required: [card_id, kb_id, title, snippet, updated_at]
+      properties:
+        card_id:
+          type: string
+        kb_id:
+          type: string
+        title:
+          type: string
+        snippet:
+          type: string
+          description: 正文摘要，最多 200 字符，不含完整正文
+        updated_at:
+          type: string
+
+    KbSearchResponse:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/KbSearchItem'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+          description: 权限过滤后的命中总数，不是库内总数
+
+    KbLibraryCreateRequest:
+      type: object
+      required: [name, scope]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        scope:
+          $ref: '#/components/schemas/KbScopeRequest'
+
+    KbLibraryUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        scope:
+          $ref: '#/components/schemas/KbScopeRequest'
+
+    KbLibraryView:
+      type: object
+      required: [kb_id, name, created_at, updated_at]
+      properties:
+        kb_id:
+          type: string
+        name:
+          type: string
+        class_ids:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+
+    KbLibraryListResponse:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/KbLibraryView'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+
+    KbLibraryDeleteResponse:
+      type: object
+      required: [kb_id, deleted]
+      properties:
+        kb_id:
+          type: string
+        deleted:
+          type: boolean
+
+    KbCardCreateRequest:
+      type: object
+      required: [card_id, title, content]
+      properties:
+        card_id:
+          type: string
+          maxLength: 64
+        title:
+          type: string
+          maxLength: 200
+        content:
+          type: string
+          maxLength: 20000
+        published:
+          type: boolean
+          default: false
+          description: 是否发布；未发布卡片不进入检索
+
+    KbCardUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        content:
+          type: string
+          maxLength: 20000
+        published:
+          type: boolean
+
+    KbCardView:
+      type: object
+      required: [card_id, kb_id, title, content, published, updated_at]
+      properties:
+        card_id:
+          type: string
+        kb_id:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        published:
+          type: boolean
+        updated_at:
+          type: string
+
+    KbCardListResponse:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/KbCardView'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+
+    KbCardDeleteResponse:
+      type: object
+      required: [card_id, deleted]
+      properties:
+        card_id:
+          type: string
+        deleted:
+          type: boolean
