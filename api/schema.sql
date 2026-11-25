@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS events (
   turn_id    TEXT NOT NULL REFERENCES turns(turn_id),
   type       TEXT NOT NULL
              CHECK (type IN ('TURN_CREATED', 'PLAN_VALIDATED', 'STEP_STARTED',
-                             'STEP_COMPLETED', 'GATE_RESOLVED', 'TURN_FAILED')),
+                             'STEP_COMPLETED', 'GATE_RESOLVED', 'TURN_FAILED',
+                             'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
+                             'GATE_REJECTED')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
@@ -49,6 +51,7 @@ CREATE TABLE IF NOT EXISTS gates (
   state        TEXT NOT NULL DEFAULT 'PENDING_GATE',
   submitted_at TEXT,
   payload_ref  TEXT,
+  order_no     INTEGER NOT NULL DEFAULT 0,
   CHECK (submitted_at IS NOT NULL OR state = 'PENDING_GATE')
 );
 
@@ -76,6 +79,11 @@ CREATE INDEX IF NOT EXISTS idx_turns_student  ON turns(student_id);
 CREATE INDEX IF NOT EXISTS idx_steps_turn     ON steps(turn_id);
 CREATE INDEX IF NOT EXISTS idx_events_turn_seq ON events(turn_id, seq);
 CREATE INDEX IF NOT EXISTS idx_gates_turn     ON gates(turn_id);
+CREATE INDEX IF NOT EXISTS idx_events_turn_type_created
+    ON events(turn_id, type, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_gates_turn_order
+    ON gates(turn_id, order_no)
+    WHERE order_no > 0;
 CREATE INDEX IF NOT EXISTS idx_memory_student ON memory(student_id);
 CREATE INDEX IF NOT EXISTS idx_kb_cards_scope ON kb_cards(kb_id, scope);
 
