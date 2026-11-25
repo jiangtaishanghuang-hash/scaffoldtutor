@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import 'vant/es/toast/style'
 import {
   createPlanVersion,
   fetchCurrentPlan,
+  fetchPlanDiff,
   fetchPlanVersions,
   fetchTeacherTurns,
   rollbackPlanVersion,
   type CurrentPlan,
+  type PlanDiff,
   type PlanMode,
   type PlanVersion,
   type TeacherTurn
 } from '@/api/planVersions'
 import { buildLoginRedirect } from '@/auth/redirect'
 import { useAuthStore } from '@/stores/auth'
+import PlanDiffPanel from '@/teacher/components/PlanDiffPanel.vue'
+import PlanDagView from '@/teacher/components/PlanDagView.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,6 +32,15 @@ const versions = ref<PlanVersion[]>([])
 const currentPlan = ref<CurrentPlan | null>(null)
 const detailLoading = ref(false)
 const submitting = ref(false)
+
+const diff = ref<PlanDiff | null>(null)
+const diffLoading = ref(false)
+const diffErrorText = ref('')
+const fromVersion = ref<number | null>(null)
+const toVersion = ref<number | null>(null)
+const diffSeq = ref(0)
+
+const canCompare = computed(() => versions.value.length >= 2)
 
 const mode = ref<PlanMode>('suggest')
 const planJson = ref('')
@@ -48,6 +61,70 @@ function handleAuth(status: number): boolean {
     return true
   }
   return false
+}
+
+function defaultVersionPair(): { from: number | null; to: number | null } {
+  const list = versions.value
+  if (list.length === 0) {
+    return { from: null, to: null }
+  }
+  let maxVersion = list[0].version
+  for (const item of list) {
+    if (item.version > maxVersion) {
+      maxVersion = item.version
+    }
+  }
+  const target = currentPlan.value?.planVersion ?? maxVersion
+  let source: number | null = null
+  for (const item of list) {
+    if (item.version < target && (source === null || item.version > source)) {
+      source = item.version
+    }
+  }
+  return { from: source ?? target, to: target }
+}
+
+function diffFailMessage(status: number): string {
+  if (status === 403) {
+    return '当前账号无权执行该操作'
+  }
+  if (status === 404) {
+    return '未找到相关记录'
+  }
+  if (status === 422) {
+    return '提交内容不合规，请检查后重试'
+  }
+  return '差异比对失败，请稍后重试'
+}
+
+async function loadDiff(): Promise<void> {
+  const turn = selected.value
+  const from = fromVersion.value
+  const to = toVersion.value
+  if (turn === null || from === null || to === null || !canCompare.value) {
+    return
+  }
+  diffSeq.value += 1
+  const seq = diffSeq.value
+  diffLoading.value = true
+  diffErrorText.value = ''
+
+  const result = await fetchPlanDiff(turn.turnId, from, to)
+  if (seq !== diffSeq.value) {
+    return
+  }
+  diffLoading.value = false
+
+  if (result.ok && result.data) {
+    diff.value = result.data
+    return
+  }
+
+  diff.value = null
+  if (handleAuth(result.status)) {
+    return
+  }
+  diffErrorText.value = diffFailMessage(result.status)
 }
 
 async function loadTurns(): Promise<void> {
@@ -72,6 +149,12 @@ async function selectTurn(turn: TeacherTurn): Promise<void> {
   versions.value = []
   currentPlan.value = null
   planJson.value = ''
+  diff.value = null
+  diffErrorText.value = ''
+  diffLoading.value = false
+  diffSeq.value += 1
+  fromVersion.value = null
+  toVersion.value = null
 
   const [versionResult, planResult] = await Promise.all([
     fetchPlanVersions(turn.turnId),
@@ -86,6 +169,13 @@ async function selectTurn(turn: TeacherTurn): Promise<void> {
   }
   if (planResult.ok && planResult.data) {
     currentPlan.value = planResult.data
+  }
+
+  const pair = defaultVersionPair()
+  fromVersion.value = pair.from
+  toVersion.value = pair.to
+  if (canCompare.value) {
+    await loadDiff()
   }
 }
 
@@ -218,6 +308,56 @@ onMounted(() => {
             {{ currentPlan.available ? '内容可读' : '仅元数据' }}
           </p>
 
+          <h3 class="plans__subtitle">计划结构</h3>
+          <PlanDagView
+            :nodes="currentPlan.nodes"
+            :dependencies="currentPlan.dependencies"
+            :available="currentPlan.available"
+            :content-state="currentPlan.contentState"
+          />
+
+          <h3 class="plans__subtitle">版本差异</h3>
+          <template v-if="versions.length === 0 || currentPlan.planVersion === null">
+            <p class="plans__state">暂无版本记录</p>
+          </template>
+          <template v-else>
+            <div class="plans__diff-controls">
+              <label class="plans__diff-field">
+                <span>起始版本</span>
+                <select
+                  v-model.number="fromVersion"
+                  :disabled="!canCompare"
+                  @change="loadDiff"
+                >
+                  <option v-for="item in versions" :key="item.version" :value="item.version">
+                    v{{ item.version }}
+                  </option>
+                </select>
+              </label>
+              <label class="plans__diff-field">
+                <span>目标版本</span>
+                <select
+                  v-model.number="toVersion"
+                  :disabled="!canCompare"
+                  @change="loadDiff"
+                >
+                  <option v-for="item in versions" :key="item.version" :value="item.version">
+                    v{{ item.version }}
+                  </option>
+                </select>
+              </label>
+            </div>
+            <p v-if="!canCompare" class="plans__state">至少需要 2 个版本才能比对</p>
+            <PlanDiffPanel
+              v-else
+              :diff="diff"
+              :loading="diffLoading"
+              :error-text="diffErrorText"
+              :from-version="fromVersion"
+              :to-version="toVersion"
+            />
+          </template>
+
           <h3 class="plans__subtitle">版本历史</h3>
           <ul class="plans__versions">
             <li v-for="item in versions" :key="item.version" class="plans__version">
@@ -325,6 +465,30 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   color: #646566;
+}
+.plans__diff-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 4px 0 8px;
+}
+.plans__diff-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #323233;
+}
+.plans__diff-field select {
+  padding: 4px 8px;
+  font-size: 13px;
+  border: 1px solid #dcdee0;
+  border-radius: 4px;
+  background: #fff;
+}
+.plans__diff-field select:disabled {
+  color: #c8c9cc;
+  background: #f7f8fa;
 }
 .plans__list,
 .plans__versions {

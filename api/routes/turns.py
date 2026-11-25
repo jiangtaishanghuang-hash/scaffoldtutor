@@ -4,7 +4,8 @@ import asyncio
 import json
 import logging
 import sqlite3
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +23,12 @@ from api.db import get_connection
 from api.errors import ApiError, error_body
 from api.mock_stream import CHUNK_INTERVAL_MS, build_chunks
 from api.schemas import (
+    CurrentPlanBody,
     CurrentPlanResponse,
+    PlanGenerateRequest,
+    PlanGenerateResponse,
+    PlanRejectRequest,
+    PlanRejectResponse,
     TeacherTurnItem,
     TeacherTurnListResponse,
     TurnCreateRequest,
@@ -52,7 +58,11 @@ from lightweight.stream import (
     timeout_frame,
 )
 from models import TurnStatus
+from plan.generation import GENERATION_ERROR_MESSAGES, GenerationErrorCode
+from plan.generator import GenerationError, GenerationRequest, generate_plan
 from plan_version import service
+from plan_version import store as plan_version_store
+from plan_version.enums import ContentState, PlanVersionSource, PlanVersionStatus
 from plan_version.errors import PlanVersionError, PlanVersionErrorCode, TurnAbsentError
 from scheduler.engine import create_turn as create_turn_in_state_machine
 from scheduler.errors import SchedulerError
@@ -67,6 +77,60 @@ def _utc_now() -> str:
 
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 128
+MAX_REJECT_REASON_LENGTH = 500
+
+# 计划生成错误码 → HTTP 状态：一码一状态，禁止同一错误码映射到多个状态。
+_GENERATION_ERROR_STATUS: dict[GenerationErrorCode, int] = {
+    GenerationErrorCode.GENERATION_REQUEST_INVALID: 422,
+    GenerationErrorCode.PLAN_WHITELIST_MISSING: 422,
+    GenerationErrorCode.PLAN_OUTPUT_UNSTRUCTURED: 422,
+    GenerationErrorCode.PLAN_CONTRACT_VIOLATED: 422,
+    GenerationErrorCode.PLAN_INVALID: 422,
+    GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED: 409,
+    GenerationErrorCode.MODEL_TIMEOUT: 504,
+    GenerationErrorCode.MODEL_UNAVAILABLE: 502,
+    GenerationErrorCode.GENERATION_FAILED: 500,
+    GenerationErrorCode.PLAN_EVENT_REJECTED: 500,
+    GenerationErrorCode.STORAGE_UNAVAILABLE: 503,
+}
+
+# 驳回只允许在闸门待确认时发生；其余状态一律拒绝，且不写任何版本。
+_REJECT_ALLOWED_STATUS = TurnStatus.PENDING_GATE
+
+# 驳回记录只留原因，不带内容快照：重新生成会产出新计划，旧内容没有比对价值。
+_REJECT_PLAN_CONTENT = json.dumps(
+    {"plan_id": None, "nodes": [], "dependencies": []}, ensure_ascii=False
+)
+
+
+def _get_model_client() -> OpenAICompatHttpClient:
+    """模型客户端唯一注入点；测试通过替换本函数注入替身，禁止真实网络调用。"""
+    return OpenAICompatHttpClient()
+
+
+@contextmanager
+def _immediate_txn(conn: sqlite3.Connection) -> Iterator[None]:
+    """复刻版本服务的写事务边界：显式 BEGIN IMMEDIATE，异常必回滚。"""
+    owns = not conn.in_transaction
+    if owns:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        if owns:
+            conn.execute("COMMIT")
+    except BaseException:
+        if owns and conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+
+def _map_generation_error(error: GenerationError) -> ApiError:
+    # 只透出稳定错误码与文案；secondary_code / 异常栈 / SQL 均不进响应体。
+    return ApiError(
+        _GENERATION_ERROR_STATUS.get(error.code, 500),
+        error.code.value,
+        error.message,
+    )
 
 
 @router.post("", response_model=TurnResponse, status_code=201)
@@ -394,6 +458,178 @@ def get_current_plan(
         raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
 
     return CurrentPlanResponse.model_validate(data)
+
+
+@router.post(
+    "/{turn_id}/plan/generate",
+    response_model=PlanGenerateResponse,
+    status_code=201,
+)
+def generate_turn_plan(
+    turn_id: str,
+    payload: PlanGenerateRequest,
+    principal: Annotated[Principal, Depends(require_student)],
+) -> PlanGenerateResponse:
+    clause = turn_scope(principal)
+    try:
+        conn = get_connection()
+        try:
+            turn_row = service.load_scoped_turn(
+                conn, turn_id, clause.sql_fragment, clause.params
+            )
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    # 不存在与越权走同一分支，响应逐字段一致（存在性双盲）。
+    if turn_row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+
+    request = GenerationRequest(
+        turn_id=turn_id,
+        student_id=principal.user_id,
+        goal=payload.goal,
+        whitelist=None if payload.whitelist is None else frozenset(payload.whitelist),
+    )
+    outcome = generate_plan(request, model_client=_get_model_client())
+
+    if not outcome.ok:
+        assert outcome.error is not None
+        raise _map_generation_error(outcome.error)
+
+    plan = outcome.plan
+    assert plan is not None
+
+    # 生成成功后只读当前生效版本：首版由 PLAN_VALIDATED hook 落库并置指针，
+    # 这里再建版本会产生双版本。
+    try:
+        conn = get_connection()
+        try:
+            row = conn.execute(
+                "SELECT plan_version FROM turns WHERE turn_id = ?", (turn_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    plan_version = None if row is None else row["plan_version"]
+    if plan_version is None:
+        logger.warning(
+            "plan generate: plan_version missing after PLAN_VALIDATED (turn=%s)",
+            turn_id,
+        )
+        raise ApiError(
+            500,
+            GenerationErrorCode.PLAN_EVENT_REJECTED.value,
+            GENERATION_ERROR_MESSAGES[GenerationErrorCode.PLAN_EVENT_REJECTED],
+        )
+
+    dumped = plan.model_dump()
+    return PlanGenerateResponse(
+        turn_id=turn_id,
+        plan_version=int(plan_version),
+        attempts=outcome.attempts_used,
+        validated=True,
+        plan=CurrentPlanBody(
+            plan_id=dumped.get("plan_id"),
+            nodes=list(dumped.get("nodes") or []),
+            dependencies=list(dumped.get("dependencies") or []),
+        ),
+    )
+
+
+@router.post("/{turn_id}/plan/reject", response_model=PlanRejectResponse)
+def reject_turn_plan(
+    turn_id: str,
+    payload: PlanRejectRequest,
+    principal: Annotated[Principal, Depends(require_student)],
+) -> PlanRejectResponse:
+    reason = payload.reason.strip()
+    if not reason or len(reason) > MAX_REJECT_REASON_LENGTH:
+        raise ApiError(422, "GENERATION_REQUEST_INVALID", "reason: invalid")
+
+    clause = turn_scope(principal)
+    conn = get_connection()
+    version = 0
+    try:
+        turn_row = service.load_scoped_turn(
+            conn, turn_id, clause.sql_fragment, clause.params
+        )
+        if turn_row is None:
+            _log_turn_miss(turn_id, principal)
+            raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+
+        status = _require_turn_status(turn_row["status"], turn_id)
+        if status is not _REJECT_ALLOWED_STATUS:
+            raise ApiError(
+                409,
+                GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED.value,
+                "turn state does not allow reject",
+            )
+
+        pointer = turn_row["plan_version"]
+        if pointer is None:
+            raise ApiError(
+                409,
+                GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED.value,
+                "no active plan",
+            )
+
+        active = plan_version_store.get_version(conn, turn_id, int(pointer))
+        if active is None or active.status is not PlanVersionStatus.APPLIED:
+            raise ApiError(
+                409,
+                GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED.value,
+                "no active plan",
+            )
+
+        with _immediate_txn(conn):
+            version = plan_version_store.next_version(conn, turn_id)
+            superseded = plan_version_store.mark_superseded(conn, turn_id, version)
+            if superseded > 1:
+                raise sqlite3.IntegrityError("multiple pending versions")
+            plan_version_store.insert_version(
+                conn,
+                turn_id=turn_id,
+                version=version,
+                status=PlanVersionStatus.PENDING,
+                source=PlanVersionSource.DIRECT,
+                plan_content=_REJECT_PLAN_CONTENT,
+                content_state=ContentState.METADATA_ONLY,
+                reason=reason,
+                created_by=principal.user_id,
+                created_at=_utc_now(),
+                rebased_from=int(pointer),
+            )
+    except ApiError:
+        raise
+    except sqlite3.IntegrityError as exc:
+        raise ApiError(
+            409,
+            GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED.value,
+            "plan version conflict",
+        ) from exc
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
+    finally:
+        conn.close()
+
+    log_auth_event(
+        "plan_reject",
+        "allow",
+        user=principal.user_id,
+        reason=f"reject:{version}",
+        target=turn_id,
+    )
+    return PlanRejectResponse(
+        turn_id=turn_id,
+        version=version,
+        plan_status=str(PlanVersionStatus.PENDING),
+        next_action="regenerate",
+    )
 
 
 @router.get("/{turn_id}/events", response_model=list[TurnEventItem])

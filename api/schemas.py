@@ -163,6 +163,39 @@ class CurrentPlanResponse(BaseModel):
     applied_at: str | None = None
 
 
+class PlanGenerateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    goal: str = Field(min_length=1, max_length=2000)
+    whitelist: list[str] | None = None
+
+
+class PlanGenerateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str
+    plan_version: int = Field(ge=1)
+    attempts: int = Field(ge=1, le=2)
+    validated: bool
+    plan: CurrentPlanBody
+
+
+class PlanRejectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)
+    suggestions: list[str] | None = None
+
+
+class PlanRejectResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str
+    version: int = Field(ge=1)
+    plan_status: str
+    next_action: Literal["regenerate"]
+
+
 class TeacherTurnItem(BaseModel):
     turn_id: str
     student_id: str

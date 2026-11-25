@@ -14,6 +14,7 @@ class PlanVersionSource(StrEnum):
     SUGGEST = "suggest"
     DIRECT = "direct"
     ROLLBACK = "rollback"
+    REVISE = "revise"
 
 
 class ContentState(StrEnum):

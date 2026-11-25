@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from api import db as api_db
+from api.auth.models import Principal, Role
+from api.errors import ApiError
+from api.routes import turns as turns_module
+from api.routes.turns import generate_turn_plan, reject_turn_plan
+from api.schemas import PlanGenerateRequest, PlanRejectRequest
+from plan.generator import ModelResponse
+
+CREATED_AT = "2026-01-01T00:00:00+00:00"
+
+STUDENT = Principal(
+    user_id="stu-001",
+    username="stu-001",
+    display_name="stu-001",
+    role=Role.STUDENT,
+    class_id="cls-001",
+    class_name="一班",
+)
+
+VALID_PAYLOAD = {
+    "nodes": [{"node_id": "a", "node_ref": "lesson"}],
+    "dependencies": [],
+}
+
+
+class FakeModelClient:
+    def __init__(self, responses) -> None:
+        self.responses = list(responses)
+        self.calls = 0
+
+    def complete(self, messages, *, timeout_s):
+        index = min(self.calls, len(self.responses) - 1)
+        item = self.responses[index]
+        self.calls += 1
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+
+def _response(payload: dict | None = None) -> ModelResponse:
+    return ModelResponse(
+        text=json.dumps(payload if payload is not None else VALID_PAYLOAD),
+        finish_reason="stop",
+        model_id="fake-model",
+        elapsed_ms=1,
+    )
+
+
+@pytest.fixture()
+def db(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "plan_api.db"))
+    assert api_db.init_db() is True
+    yield
+
+
+def _insert_turn(
+    turn_id: str,
+    *,
+    student_id: str = "stu-001",
+    status: str = "DRAFT",
+    seq: int = 1,
+    plan_version: int | None = None,
+) -> None:
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO turns "
+                "(turn_id, student_id, topic, status, seq, plan_version, "
+                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    turn_id,
+                    student_id,
+                    "二次函数",
+                    status,
+                    seq,
+                    plan_version,
+                    CREATED_AT,
+                    CREATED_AT,
+                ),
+            )
+    finally:
+        conn.close()
+
+
+def _insert_version(
+    turn_id: str,
+    version: int,
+    *,
+    status: str = "applied",
+    source: str = "initial",
+    content_state: str = "metadata_only",
+) -> None:
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO plan_versions "
+                "(version_id, turn_id, version, status, source, plan_content, "
+                "content_state, reason, created_by, created_at, applied_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'system', ?, ?)",
+                (
+                    f"ver-{turn_id}-{version}",
+                    turn_id,
+                    version,
+                    status,
+                    source,
+                    json.dumps({"plan_id": None, "nodes": [], "dependencies": []}),
+                    content_state,
+                    CREATED_AT,
+                    CREATED_AT if status == "applied" else None,
+                ),
+            )
+    finally:
+        conn.close()
+
+
+def _versions(turn_id: str) -> list[dict[str, object]]:
+    conn = api_db.get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT version, status, source, content_state, reason, created_by, "
+            "rebased_from FROM plan_versions WHERE turn_id = ? ORDER BY version",
+            (turn_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(row) for row in rows]
+
+
+def _pointer(turn_id: str) -> object:
+    conn = api_db.get_connection()
+    try:
+        row = conn.execute(
+            "SELECT plan_version FROM turns WHERE turn_id = ?", (turn_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return None if row is None else row["plan_version"]
+
+
+def test_generate_success_returns_201_with_plan(db, monkeypatch) -> None:
+    _insert_turn("t-1")
+    fake = FakeModelClient([_response()])
+    monkeypatch.setattr(turns_module, "_get_model_client", lambda: fake)
+
+    result = generate_turn_plan(
+        "t-1",
+        PlanGenerateRequest(goal="掌握二次函数", whitelist=["lesson"]),
+        STUDENT,
+    )
+
+    assert result.turn_id == "t-1"
+    assert result.plan_version == 1
+    assert result.attempts == 1
+    assert result.validated is True
+    assert [node["node_id"] for node in result.plan.nodes] == ["a"]
+    assert result.plan.dependencies == []
+    assert fake.calls == 1
+
+    versions = _versions("t-1")
+    assert [(item["version"], item["status"], item["source"]) for item in versions] == [
+        (1, "applied", "initial")
+    ]
+    assert _pointer("t-1") == 1
+
+
+def test_reject_rejected_when_turn_not_pending_gate(db) -> None:
+    _insert_turn("t-1", status="DRAFT", seq=2, plan_version=1)
+    _insert_version("t-1", 1)
+
+    with pytest.raises(ApiError) as exc_info:
+        reject_turn_plan(
+            "t-1",
+            PlanRejectRequest(reason="节点顺序不合理"),
+            STUDENT,
+        )
+
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.code == "GENERATION_STATE_NOT_ALLOWED"
+    assert len(_versions("t-1")) == 1
+    assert _pointer("t-1") == 1
+
+
+def test_reject_after_pending_gate_creates_pending_version(db) -> None:
+    _insert_turn("t-1", status="PENDING_GATE", seq=3, plan_version=1)
+    _insert_version("t-1", 1)
+
+    result = reject_turn_plan(
+        "t-1",
+        PlanRejectRequest(reason="节点顺序不合理", suggestions=["增加一道综合练习"]),
+        STUDENT,
+    )
+
+    assert result.turn_id == "t-1"
+    assert result.version == 2
+    assert result.plan_status == "pending"
+    assert result.next_action == "regenerate"
+
+    versions = _versions("t-1")
+    assert len(versions) == 2
+    created = versions[-1]
+    assert created["version"] == 2
+    assert created["status"] == "pending"
+    assert created["source"] == "direct"
+    assert created["content_state"] == "metadata_only"
+    assert created["reason"] == "节点顺序不合理"
+    assert created["created_by"] == "stu-001"
+    assert created["rebased_from"] == 1
+
+    # 驳回不推进生效指针，也不改任务状态。
+    assert _pointer("t-1") == 1
+
+
+def test_reject_absent_and_foreign_turn_both_404(db) -> None:
+    _insert_turn("other", student_id="stu-002", status="PENDING_GATE", seq=3, plan_version=1)
+    _insert_version("other", 1)
+
+    with pytest.raises(ApiError) as absent:
+        reject_turn_plan("missing", PlanRejectRequest(reason="x"), STUDENT)
+    with pytest.raises(ApiError) as foreign:
+        reject_turn_plan("other", PlanRejectRequest(reason="x"), STUDENT)
+
+    assert absent.value.status_code == 404
+    assert foreign.value.status_code == 404
+    assert absent.value.code == foreign.value.code == "TURN_NOT_FOUND"
+    assert absent.value.message == foreign.value.message

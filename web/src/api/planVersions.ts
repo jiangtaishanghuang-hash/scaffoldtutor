@@ -51,6 +51,41 @@ interface CurrentPlanDto {
   applied_at?: string | null
 }
 
+interface DiffNodeItemDto {
+  node_id: string
+  node_ref?: string | null
+  title?: string | null
+}
+
+interface DiffNodeModifiedDto {
+  node_id: string
+  changes: Record<string, { from?: unknown; to?: unknown }>
+}
+
+interface DiffDependencyDto {
+  from_node: string
+  to_node: string
+}
+
+interface PlanDiffResponseDto {
+  turn_id: string
+  from_version: number
+  to_version: number
+  available: boolean
+  from_content_state: string
+  to_content_state: string
+  nodes: {
+    added?: DiffNodeItemDto[]
+    removed?: DiffNodeItemDto[]
+    modified?: DiffNodeModifiedDto[]
+  }
+  dependencies: {
+    added?: DiffDependencyDto[]
+    removed?: DiffDependencyDto[]
+  }
+  summary?: Record<string, number>
+}
+
 export interface TeacherTurn {
   turnId: string
   studentId: string
@@ -83,6 +118,17 @@ export interface PlanVersionList {
   versions: PlanVersion[]
 }
 
+export interface PlanNodeView {
+  nodeId: string
+  nodeRef: string
+  title: string | null
+}
+
+export interface PlanDependencyView {
+  fromNode: string
+  toNode: string
+}
+
 export interface CurrentPlan {
   turnId: string
   planVersion: number | null
@@ -91,8 +137,58 @@ export interface CurrentPlan {
   planId: string | null
   nodeCount: number
   dependencyCount: number
+  nodes: PlanNodeView[]
+  dependencies: PlanDependencyView[]
   source: string | null
   appliedAt: string | null
+}
+
+export interface PlanDiffNodeItem {
+  nodeId: string
+  nodeRef: string | null
+  title: string | null
+}
+
+export interface PlanDiffChange {
+  from: string | null
+  to: string | null
+}
+
+export interface PlanDiffModifiedNode {
+  nodeId: string
+  changes: Record<string, PlanDiffChange>
+}
+
+export interface PlanDiffDependency {
+  fromNode: string
+  toNode: string
+}
+
+export interface PlanDiffSummary {
+  nodeAdded: number
+  nodeRemoved: number
+  nodeModified: number
+  dependencyAdded: number
+  dependencyRemoved: number
+}
+
+export interface PlanDiff {
+  turnId: string
+  fromVersion: number
+  toVersion: number
+  available: boolean
+  fromContentState: string
+  toContentState: string
+  nodes: {
+    added: PlanDiffNodeItem[]
+    removed: PlanDiffNodeItem[]
+    modified: PlanDiffModifiedNode[]
+  }
+  dependencies: {
+    added: PlanDiffDependency[]
+    removed: PlanDiffDependency[]
+  }
+  summary: PlanDiffSummary
 }
 
 export type PlanMode = 'suggest' | 'direct'
@@ -103,6 +199,71 @@ function failure<T>(status: number, code: string): HttpResult<T> {
     status,
     error: { code, message: '' }
   }
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+function parsePlanNodes(raw: Record<string, unknown>[]): PlanNodeView[] {
+  const nodes: PlanNodeView[] = []
+  for (const item of raw) {
+    const nodeId = textOrNull(item.node_id)
+    if (nodeId === null) {
+      continue
+    }
+    nodes.push({
+      nodeId,
+      nodeRef: textOrNull(item.node_ref) ?? '',
+      title: textOrNull(item.title)
+    })
+  }
+  return nodes
+}
+
+function parsePlanDependencies(
+  raw: Record<string, unknown>[]
+): PlanDependencyView[] {
+  const dependencies: PlanDependencyView[] = []
+  for (const item of raw) {
+    const fromNode = textOrNull(item.from_node)
+    const toNode = textOrNull(item.to_node)
+    if (fromNode === null || toNode === null) {
+      continue
+    }
+    dependencies.push({ fromNode, toNode })
+  }
+  return dependencies
+}
+
+function toDiffNodeItem(dto: DiffNodeItemDto): PlanDiffNodeItem {
+  return {
+    nodeId: dto.node_id,
+    nodeRef: textOrNull(dto.node_ref),
+    title: textOrNull(dto.title)
+  }
+}
+
+function mapDiffChanges(
+  raw: Record<string, { from?: unknown; to?: unknown }>
+): Record<string, PlanDiffChange> {
+  const changes: Record<string, PlanDiffChange> = {}
+  for (const [field, value] of Object.entries(raw)) {
+    changes[field] = {
+      from: textOrNull(value?.from),
+      to: textOrNull(value?.to)
+    }
+  }
+  return changes
+}
+
+function toDiffDependency(dto: DiffDependencyDto): PlanDiffDependency {
+  return { fromNode: dto.from_node, toNode: dto.to_node }
+}
+
+function numberOrZero(raw: Record<string, number> | undefined, key: string): number {
+  const value = raw?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
 export async function fetchTeacherTurns(
@@ -188,6 +349,12 @@ export async function fetchCurrentPlan(
   if (!data || !data.plan) {
     return failure(result.status, 'UNKNOWN')
   }
+  const rawNodes = Array.isArray(data.plan.nodes) ? data.plan.nodes : []
+  const rawDependencies = Array.isArray(data.plan.dependencies)
+    ? data.plan.dependencies
+    : []
+  const nodes = parsePlanNodes(rawNodes)
+  const dependencies = parsePlanDependencies(rawDependencies)
   return {
     ok: true,
     status: result.status,
@@ -197,12 +364,74 @@ export async function fetchCurrentPlan(
       contentState: data.content_state,
       available: data.available,
       planId: data.plan.plan_id,
-      nodeCount: Array.isArray(data.plan.nodes) ? data.plan.nodes.length : 0,
-      dependencyCount: Array.isArray(data.plan.dependencies)
-        ? data.plan.dependencies.length
-        : 0,
+      nodeCount: nodes.length,
+      dependencyCount: dependencies.length,
+      nodes,
+      dependencies,
       source: data.source ?? null,
       appliedAt: data.applied_at ?? null
+    }
+  }
+}
+
+export async function fetchPlanDiff(
+  turnId: string,
+  fromVersion: number,
+  toVersion: number
+): Promise<HttpResult<PlanDiff>> {
+  const result = await request<PlanDiffResponseDto>({
+    method: 'GET',
+    path: `/api/turns/${encodeURIComponent(turnId)}/plan-versions/compare`,
+    query: {
+      from_version: String(fromVersion),
+      to_version: String(toVersion)
+    }
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  const data = result.data
+  if (!data || !data.nodes || !data.dependencies) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  const added = Array.isArray(data.nodes.added) ? data.nodes.added : []
+  const removed = Array.isArray(data.nodes.removed) ? data.nodes.removed : []
+  const modified = Array.isArray(data.nodes.modified) ? data.nodes.modified : []
+  const dependencyAdded = Array.isArray(data.dependencies.added)
+    ? data.dependencies.added
+    : []
+  const dependencyRemoved = Array.isArray(data.dependencies.removed)
+    ? data.dependencies.removed
+    : []
+  return {
+    ok: true,
+    status: result.status,
+    data: {
+      turnId: data.turn_id,
+      fromVersion: data.from_version,
+      toVersion: data.to_version,
+      available: data.available,
+      fromContentState: data.from_content_state,
+      toContentState: data.to_content_state,
+      nodes: {
+        added: added.map(toDiffNodeItem),
+        removed: removed.map(toDiffNodeItem),
+        modified: modified.map((item) => ({
+          nodeId: item.node_id,
+          changes: mapDiffChanges(item.changes ?? {})
+        }))
+      },
+      dependencies: {
+        added: dependencyAdded.map(toDiffDependency),
+        removed: dependencyRemoved.map(toDiffDependency)
+      },
+      summary: {
+        nodeAdded: numberOrZero(data.summary, 'node_added'),
+        nodeRemoved: numberOrZero(data.summary, 'node_removed'),
+        nodeModified: numberOrZero(data.summary, 'node_modified'),
+        dependencyAdded: numberOrZero(data.summary, 'dependency_added'),
+        dependencyRemoved: numberOrZero(data.summary, 'dependency_removed')
+      }
     }
   }
 }

@@ -270,6 +270,96 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /api/turns/{turn_id}/plan/generate:
+    post:
+      operationId: generatePlan
+      tags: [turns]
+      summary: 生成计划（最多两次尝试，服务端校验通过即落库）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanGenerateRequest'
+      responses:
+        '201':
+          description: 计划已生成并校验通过
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanGenerateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          description: 生成失败（模型输出不可用或事件被拒）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 模型服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          description: 模型调用超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/turns/{turn_id}/plan/reject:
+    post:
+      operationId: rejectPlan
+      tags: [turns]
+      summary: 驳回当前计划并生成下一版
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRejectRequest'
+      responses:
+        '200':
+          description: 驳回已记录，下一版待应用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanRejectResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          description: 版本写入失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/events:
     get:
       operationId: listTurnEvents
@@ -1320,6 +1410,68 @@ components:
           type: [string, 'null']
         applied_at:
           type: [string, 'null']
+    PlanGenerateRequest:
+      type: object
+      required: [goal]
+      additionalProperties: false
+      properties:
+        goal:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        whitelist:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          uniqueItems: true
+    PlanGenerateResponse:
+      type: object
+      required: [turn_id, plan_version, attempts, validated, plan]
+      additionalProperties: false
+      properties:
+        turn_id:
+          type: string
+        plan_version:
+          type: integer
+          minimum: 1
+        attempts:
+          type: integer
+          minimum: 1
+          maximum: 2
+        validated:
+          type: boolean
+        plan:
+          $ref: '#/components/schemas/CurrentPlanBody'
+    PlanRejectRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        suggestions:
+          type: array
+          items:
+            type: string
+            maxLength: 500
+    PlanRejectResponse:
+      type: object
+      required: [turn_id, version, plan_status, next_action]
+      additionalProperties: false
+      properties:
+        turn_id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        plan_status:
+          type: string
+        next_action:
+          type: string
+          enum: [regenerate]
 
     PlanVersionCreateRequest:
       type: object
