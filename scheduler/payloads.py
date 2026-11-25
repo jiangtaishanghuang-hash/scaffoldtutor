@@ -144,6 +144,21 @@ class GateRejectedPayload(_BasePayload):
         return self
 
 
+class EvaluationInvalidatedPayload(_BasePayload):
+    evaluation_id: str
+    reason: str = Field(min_length=1, max_length=200)
+    invalid_refs: list[str] = Field(default_factory=list)
+    breaker_state: str = Field(default="OPEN", max_length=16)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "EvaluationInvalidatedPayload":
+        if not self.evaluation_id.strip():
+            raise ValueError("evaluation_id must not be blank")
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
+
+
 EventPayload = Union[
     TurnCreatedPayload,
     PlanValidatedPayload,
@@ -155,6 +170,7 @@ EventPayload = Union[
     GateCreatedPayload,
     HintShownPayload,
     GateRejectedPayload,
+    EvaluationInvalidatedPayload,
 ]
 
 
@@ -169,6 +185,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.GATE_CREATED: GateCreatedPayload,
     TurnEvent.HINT_SHOWN: HintShownPayload,
     TurnEvent.GATE_REJECTED: GateRejectedPayload,
+    TurnEvent.EVALUATION_INVALIDATED: EvaluationInvalidatedPayload,
 }
 
 

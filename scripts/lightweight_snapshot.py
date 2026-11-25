@@ -20,6 +20,7 @@ TARGETS = (
     "agents",
     "context",
     "core",
+    "evaluations",
     "infra",
     "plan",
     "plan_version",

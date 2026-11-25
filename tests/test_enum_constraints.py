@@ -64,7 +64,7 @@ def test_fresh_schema_records_current_version(fresh_db: sqlite3.Connection) -> N
         "SELECT value FROM schema_meta WHERE key = 'enum_checks'"
     ).fetchone()
     assert row is not None
-    assert row["value"] == "v2"
+    assert row["value"] == "v3"
 
 
 @pytest.mark.parametrize(
@@ -187,7 +187,7 @@ def _sql_enum_values(enum: object) -> str:
     return ", ".join(f"'{member.value}'" for member in enum)  # type: ignore[attr-defined]
 
 
-def test_legacy_library_is_upgraded_to_v2_after_rebuild(
+def test_legacy_library_is_upgraded_to_v3_after_rebuild(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     conn = _legacy_conn()
@@ -211,7 +211,7 @@ def test_legacy_library_is_upgraded_to_v2_after_rebuild(
         row = conn.execute(
             "SELECT value FROM schema_meta WHERE key = 'enum_checks'"
         ).fetchone()
-        assert row["value"] == "v2"
+        assert row["value"] == "v3"
         assert any("verified" in r.getMessage() for r in caplog.records)
     finally:
         conn.close()

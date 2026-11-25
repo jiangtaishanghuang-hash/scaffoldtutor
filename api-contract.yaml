@@ -152,6 +152,49 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/classes/{class_id}/heatmap:
+    get:
+      operationId: getClassHeatmap
+      tags: [heatmap]
+      summary: 认知热力图（纯 SQL 聚合，按 node_ref 统计班级卡点）
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: 节点热度列表；heat 0..100，越高越卡
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatmapResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/classes/{class_id}/heatmap/{node_ref}:
+    get:
+      operationId: getClassHeatmapDrilldown
+      tags: [heatmap]
+      summary: 单节点下钻（谁卡在这个节点、提示了几次）
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/NodeRef'
+      responses:
+        '200':
+          description: 该节点下的学生明细
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeatmapDrilldownResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/turns:
     post:
       operationId: createTurn
@@ -393,6 +436,157 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/TurnNotFound'
+
+  /api/turns/{turn_id}/evaluations/draft:
+    post:
+      operationId: generateEvaluationDraft
+      tags: [evaluations]
+      summary: 生成 AI 预批改草稿（证据熔断：伪造 ref 整份作废）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationDraftRequest'
+      responses:
+        '201':
+          description: >
+            草稿已生成（201，state=draft）；若 evidence_refs 含不存在的编号，返回
+            invalidated 草稿 + invalid_refs，并落 EVALUATION_INVALIDATED 事件、
+            开启该班熔断。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationDraftResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: 证据熔断已开启（BREAKER_OPEN）：降级为规则批改 + 人工终审
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/turns/{turn_id}/evaluation:
+    get:
+      operationId: getStudentEvaluation
+      tags: [evaluations]
+      summary: 学生查看自己的评分（教师确认前不可见，返回 404）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 已确认的评分与评语
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/evaluations:
+    get:
+      operationId: listEvaluations
+      tags: [evaluations]
+      summary: 教师待批/已批列表（invalidated 默认不可见）
+      parameters:
+        - name: class_id
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        - name: include_invalidated
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: 评分列表（created_at 倒序）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/evaluations/{evaluation_id}:
+    get:
+      operationId: getEvaluation
+      tags: [evaluations]
+      summary: 教师查看单份评分（invalidated 视为不存在）
+      parameters:
+        - $ref: '#/components/parameters/EvaluationId'
+      responses:
+        '200':
+          description: 评分详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/evaluations/{evaluation_id}/confirm:
+    post:
+      operationId: confirmEvaluation
+      tags: [evaluations]
+      summary: 教师终审确认（draft → confirmed，此后学生可见）
+      parameters:
+        - $ref: '#/components/parameters/EvaluationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationConfirmRequest'
+      responses:
+        '200':
+          description: 已确认的评分
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /api/turns/{turn_id}/stream:
     get:
@@ -1086,6 +1280,18 @@ components:
       required: true
       schema:
         type: string
+    NodeRef:
+      name: node_ref
+      in: path
+      required: true
+      schema:
+        type: string
+    EvaluationId:
+      name: evaluation_id
+      in: path
+      required: true
+      schema:
+        type: string
 
   responses:
     Unauthorized:
@@ -1367,12 +1573,175 @@ components:
             - GATE_CREATED
             - HINT_SHOWN
             - GATE_REJECTED
+            - EVALUATION_INVALIDATED
         payload:
           type: object
         seq:
           type: integer
         created_at:
           type: string
+    BreakerView:
+      type: object
+      required: [scope_id, state, failure_count, success_count, updated_at]
+      properties:
+        scope_id:
+          type: string
+        state:
+          type: string
+          enum: [CLOSED, HALF_OPEN, OPEN]
+        failure_count:
+          type: integer
+        success_count:
+          type: integer
+        opened_at:
+          type: [string, 'null']
+        updated_at:
+          type: string
+    EvaluationView:
+      type: object
+      required: [evaluation_id, turn_id, state, source, created_at, updated_at]
+      properties:
+        evaluation_id:
+          type: string
+        turn_id:
+          type: string
+        state:
+          type: string
+          enum: [draft, confirmed, invalidated]
+        source:
+          type: string
+          enum: [ai, teacher]
+        score:
+          type: [integer, 'null']
+        comment:
+          type: [string, 'null']
+        feedback:
+          type: [string, 'null']
+        evidence_refs:
+          type: array
+          items:
+            type: string
+        invalidated_reason:
+          type: [string, 'null']
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        confirmed_at:
+          type: [string, 'null']
+    EvaluationListResponse:
+      type: object
+      required: [total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvaluationView'
+        total:
+          type: integer
+    EvaluationDraftRequest:
+      type: object
+      required: [class_id]
+      properties:
+        class_id:
+          type: string
+        evidence_refs:
+          type: [array, 'null']
+          items:
+            type: string
+        score:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+        comment:
+          type: [string, 'null']
+        feedback:
+          type: [string, 'null']
+    EvaluationDraftResponse:
+      type: object
+      required: [evaluation, breaker]
+      properties:
+        evaluation:
+          $ref: '#/components/schemas/EvaluationView'
+        breaker:
+          $ref: '#/components/schemas/BreakerView'
+        invalid_refs:
+          type: array
+          items:
+            type: string
+    EvaluationConfirmRequest:
+      type: object
+      required: [score]
+      properties:
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        comment:
+          type: [string, 'null']
+        feedback:
+          type: [string, 'null']
+    HeatmapNode:
+      type: object
+      required:
+        [node_ref, title, student_count, started_count, done_count, hint_count, heat]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: string
+        student_count:
+          type: integer
+        started_count:
+          type: integer
+        done_count:
+          type: integer
+        hint_count:
+          type: integer
+        heat:
+          type: integer
+          minimum: 0
+          maximum: 100
+        median_minutes:
+          type: [number, 'null']
+    HeatmapStudent:
+      type: object
+      required: [student_id, display_name, status, hint_count]
+      properties:
+        student_id:
+          type: string
+        display_name:
+          type: string
+        status:
+          type: string
+        hint_count:
+          type: integer
+        minutes:
+          type: [number, 'null']
+    HeatmapResponse:
+      type: object
+      required: [class_id, total_students]
+      properties:
+        class_id:
+          type: string
+        total_students:
+          type: integer
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeatmapNode'
+    HeatmapDrilldownResponse:
+      type: object
+      required: [class_id, node_ref]
+      properties:
+        class_id:
+          type: string
+        node_ref:
+          type: string
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeatmapStudent'
     TeacherTurnItem:
       type: object
       required: [turn_id, student_id, student_name, topic, status, updated_at]

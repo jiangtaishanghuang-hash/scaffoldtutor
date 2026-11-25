@@ -14,6 +14,7 @@ class TurnEvent(StrEnum):
     GATE_CREATED = "GATE_CREATED"
     HINT_SHOWN = "HINT_SHOWN"
     GATE_REJECTED = "GATE_REJECTED"
+    EVALUATION_INVALIDATED = "EVALUATION_INVALIDATED"
 
 
 NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
@@ -22,6 +23,9 @@ NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
         TurnEvent.GATE_CREATED,
         TurnEvent.HINT_SHOWN,
         TurnEvent.GATE_REJECTED,
+        # 熔断是"审计事实"而不是状态迁移：它必须落事件可统计，
+        # 但不能把回合推进到别的状态（否则伪造引用能让回合卡死）。
+        TurnEvent.EVALUATION_INVALIDATED,
     }
 )
 

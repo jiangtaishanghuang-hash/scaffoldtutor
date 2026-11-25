@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS events (
              CHECK (type IN ('TURN_CREATED', 'PLAN_VALIDATED', 'STEP_STARTED',
                              'STEP_COMPLETED', 'GATE_RESOLVED', 'TURN_FAILED',
                              'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
-                             'GATE_REJECTED')),
+                             'GATE_REJECTED', 'EVALUATION_INVALIDATED')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
@@ -193,3 +193,47 @@ CREATE INDEX IF NOT EXISTS idx_kb_denied_target
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_plan_versions_single_pending
   ON plan_versions(turn_id) WHERE status = 'pending';
+
+-- 成果检验（T20）：AI 草稿与教师终审共用一张表，靠 state 区分。
+-- 不可变事实：invalidated 之后不再参与教师列表；confirmed 之后只允许读。
+CREATE TABLE IF NOT EXISTS evaluations (
+  evaluation_id      TEXT PRIMARY KEY,
+  turn_id            TEXT NOT NULL REFERENCES turns(turn_id),
+  state              TEXT NOT NULL
+                     CHECK (state IN ('draft', 'confirmed', 'invalidated')),
+  source             TEXT NOT NULL CHECK (source IN ('ai', 'teacher')),
+  score              INTEGER CHECK (score IS NULL OR (score BETWEEN 0 AND 100)),
+  comment            TEXT,
+  feedback           TEXT,
+  evidence_refs      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_refs)),
+  invalidated_reason TEXT,
+  created_by         TEXT NOT NULL CHECK (length(trim(created_by)) > 0),
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL,
+  confirmed_by       TEXT,
+  confirmed_at       TEXT,
+  CHECK (state <> 'confirmed'
+         OR (score IS NOT NULL AND confirmed_at IS NOT NULL
+             AND confirmed_by IS NOT NULL)),
+  CHECK (state <> 'invalidated' OR invalidated_reason IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_evaluations_turn_state
+  ON evaluations(turn_id, state);
+CREATE INDEX IF NOT EXISTS idx_evaluations_state_created
+  ON evaluations(state, created_at DESC);
+
+-- 证据熔断（T23）：按班级（scope_id）记录引用校验成败，state 即熔断器状态。
+CREATE TABLE IF NOT EXISTS evaluation_breakers (
+  scope_id      TEXT PRIMARY KEY CHECK (length(trim(scope_id)) > 0),
+  state         TEXT NOT NULL DEFAULT 'CLOSED'
+                CHECK (state IN ('CLOSED', 'HALF_OPEN', 'OPEN')),
+  failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+  success_count INTEGER NOT NULL DEFAULT 0 CHECK (success_count >= 0),
+  opened_at     TEXT,
+  updated_at    TEXT NOT NULL,
+  CHECK (state <> 'OPEN' OR opened_at IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_evaluation_breakers_state
+  ON evaluation_breakers(state);

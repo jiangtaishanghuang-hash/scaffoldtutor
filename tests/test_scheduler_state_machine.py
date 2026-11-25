@@ -346,7 +346,7 @@ def test_ST03_all_combinations_covered():
     events = list(TurnEvent)
     # 7 种状态（含"未知"）× 10 种事件：枚举扩容后必须整体重扫一遍，
     # 免得新事件悄悄绕开"要么有迁移、要么有拒绝码"的约束。
-    assert len(states) * len(events) == 70
+    assert len(states) * len(events) == 77
     for state in states:
         for event in events:
             candidates = lookup(state, event)

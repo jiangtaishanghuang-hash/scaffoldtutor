@@ -359,3 +359,89 @@ class KbCardListResponse(BaseModel):
 class KbCardDeleteResponse(BaseModel):
     card_id: str
     deleted: bool
+
+
+class BreakerView(BaseModel):
+    scope_id: str = Field(description="熔断记账范围，当前按班级")
+    state: str = Field(description="CLOSED / HALF_OPEN / OPEN")
+    failure_count: int
+    success_count: int
+    opened_at: str | None = None
+    updated_at: str
+
+
+class EvaluationView(BaseModel):
+    evaluation_id: str
+    turn_id: str
+    state: str = Field(description="draft / confirmed / invalidated")
+    source: str = Field(description="ai / teacher")
+    score: int | None = None
+    comment: str | None = None
+    feedback: str | None = None
+    evidence_refs: list[str] = Field(default_factory=list)
+    invalidated_reason: str | None = None
+    created_at: str
+    updated_at: str
+    confirmed_at: str | None = None
+
+
+class EvaluationListResponse(BaseModel):
+    items: list[EvaluationView] = Field(default_factory=list)
+    total: int
+
+
+class EvaluationDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str = Field(min_length=1, max_length=64)
+    evidence_refs: list[str] | None = Field(
+        default=None, description="要引用的证据编号（E1/E2…），缺省取目录前三条"
+    )
+    score: int | None = Field(default=None, ge=0, le=100)
+    comment: str | None = Field(default=None, max_length=2000)
+    feedback: str | None = Field(default=None, max_length=2000)
+
+
+class EvaluationDraftResponse(BaseModel):
+    evaluation: EvaluationView
+    breaker: BreakerView
+    invalid_refs: list[str] = Field(default_factory=list)
+
+
+class EvaluationConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: int = Field(ge=0, le=100)
+    comment: str | None = Field(default=None, max_length=2000)
+    feedback: str | None = Field(default=None, max_length=2000)
+
+
+class HeatmapNode(BaseModel):
+    node_ref: str
+    title: str
+    student_count: int
+    started_count: int
+    done_count: int
+    hint_count: int
+    heat: int = Field(description="0..100，越高越卡")
+    median_minutes: float | None = None
+
+
+class HeatmapStudent(BaseModel):
+    student_id: str
+    display_name: str
+    status: str
+    hint_count: int
+    minutes: float | None = None
+
+
+class HeatmapResponse(BaseModel):
+    class_id: str
+    total_students: int
+    nodes: list[HeatmapNode] = Field(default_factory=list)
+
+
+class HeatmapDrilldownResponse(BaseModel):
+    class_id: str
+    node_ref: str
+    students: list[HeatmapStudent] = Field(default_factory=list)

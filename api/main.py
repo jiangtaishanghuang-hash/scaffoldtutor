@@ -10,7 +10,16 @@ from api.auth.config import load_auth_config
 from api.auth.seed import seed_demo_data
 from api.db import init_db, kb_schema_ok
 from api.errors import register_exception_handlers
-from api.routes import auth, classes, health, kb, plan_versions, turns
+from api.routes import (
+    auth,
+    classes,
+    evaluations,
+    health,
+    heatmap,
+    kb,
+    plan_versions,
+    turns,
+)
 from lightweight.routing import RoutingConfig
 
 logger = logging.getLogger("api")
@@ -81,4 +90,7 @@ app.include_router(plan_versions.router)
 app.include_router(auth.router)
 app.include_router(classes.router)
 app.include_router(kb.router)
+app.include_router(heatmap.router)
+app.include_router(evaluations.router)
+app.include_router(evaluations.turns_router)
 register_exception_handlers(app)
