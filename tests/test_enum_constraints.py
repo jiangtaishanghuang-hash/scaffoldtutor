@@ -59,12 +59,12 @@ def test_fresh_schema_has_every_enum_check(fresh_db: sqlite3.Connection) -> None
     assert set(ENUM_CHECKS) == {"turns", "steps", "events"}
 
 
-def test_fresh_schema_records_v1_state(fresh_db: sqlite3.Connection) -> None:
+def test_fresh_schema_records_current_version(fresh_db: sqlite3.Connection) -> None:
     row = fresh_db.execute(
         "SELECT value FROM schema_meta WHERE key = 'enum_checks'"
     ).fetchone()
     assert row is not None
-    assert row["value"] == "v1"
+    assert row["value"] == "v2"
 
 
 @pytest.mark.parametrize(
@@ -149,7 +149,8 @@ def test_legacy_table_without_check_is_detected(
 ) -> None:
     conn = _legacy_conn()
     try:
-        assert missing_enum_checks(conn) == ["steps"]
+        # steps 没有 CHECK，events 的 CHECK 还停在 6 值，两张表都过期。
+        assert missing_enum_checks(conn) == ["steps", "events"]
 
         with caplog.at_level(logging.WARNING, logger="api.db"):
             api_db._record_enum_checks(conn)
@@ -181,7 +182,12 @@ def test_pending_state_warns_only_once_on_restart(
         conn.close()
 
 
-def test_legacy_library_is_upgraded_to_v1_after_rebuild(
+def _sql_enum_values(enum: object) -> str:
+    """把枚举值渲染成 CHECK (...) 里的字面量列表。"""
+    return ", ".join(f"'{member.value}'" for member in enum)  # type: ignore[attr-defined]
+
+
+def test_legacy_library_is_upgraded_to_v2_after_rebuild(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     conn = _legacy_conn()
@@ -190,7 +196,12 @@ def test_legacy_library_is_upgraded_to_v1_after_rebuild(
         conn.execute("DROP TABLE steps")
         conn.execute(
             "CREATE TABLE steps (step_id TEXT PRIMARY KEY, status TEXT NOT NULL "
-            "CHECK (status IN ('PENDING', 'RUNNING', 'DONE')))"
+            f"CHECK (status IN ({_sql_enum_values(StepStatus)})))"
+        )
+        conn.execute("DROP TABLE events")
+        conn.execute(
+            "CREATE TABLE events (event_id TEXT PRIMARY KEY, type TEXT NOT NULL "
+            f"CHECK (type IN ({_sql_enum_values(TurnEvent)})))"
         )
 
         with caplog.at_level(logging.INFO, logger="api.db"):
@@ -200,7 +211,7 @@ def test_legacy_library_is_upgraded_to_v1_after_rebuild(
         row = conn.execute(
             "SELECT value FROM schema_meta WHERE key = 'enum_checks'"
         ).fetchone()
-        assert row["value"] == "v1"
+        assert row["value"] == "v2"
         assert any("verified" in r.getMessage() for r in caplog.records)
     finally:
         conn.close()

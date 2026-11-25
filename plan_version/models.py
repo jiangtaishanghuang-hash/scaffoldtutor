@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from plan_version.enums import (
     ApplyReason,
     ContentState,
+    MaterializeReason,
     PlanVersionSource,
     PlanVersionStatus,
 )
@@ -63,3 +64,32 @@ class ApplyOutcome:
     version: int | None
     previous_version: int | None
     reason: ApplyReason
+
+
+@dataclass(frozen=True, slots=True)
+class StepRecord:
+    step_id: str
+    turn_id: str
+    node_ref: str | None
+    status: str
+    order_no: int
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class GateRecord:
+    gate_id: str
+    turn_id: str
+    state: str
+    order_no: int
+    submitted_at: str | None
+    payload_ref: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class MaterializeOutcome:
+    turn_id: str
+    materialized: bool
+    version: int | None
+    steps_created: int
+    reason: MaterializeReason

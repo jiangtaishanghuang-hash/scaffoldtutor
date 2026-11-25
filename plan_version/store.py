@@ -5,12 +5,15 @@ import uuid
 
 
 from plan_version.enums import ContentState, PlanVersionSource, PlanVersionStatus
-from plan_version.models import PlanVersionRecord
+from plan_version.models import GateRecord, PlanVersionRecord, StepRecord
 
 _COLUMNS = (
     "version_id, turn_id, version, status, source, plan_content, content_state, "
     "reason, created_by, created_at, applied_at, superseded_by, rebased_from"
 )
+
+_STEP_COLUMNS = "step_id, turn_id, node_ref, status, order_no, created_at"
+_GATE_COLUMNS = "gate_id, turn_id, state, order_no, submitted_at, payload_ref"
 
 
 def _to_record(row: sqlite3.Row) -> PlanVersionRecord:
@@ -159,3 +162,103 @@ def set_turn_pointer(
         (version, turn_id),
     )
     return int(cursor.rowcount)
+
+
+def _to_step(row: sqlite3.Row) -> StepRecord:
+    return StepRecord(
+        step_id=str(row["step_id"]),
+        turn_id=str(row["turn_id"]),
+        node_ref=None if row["node_ref"] is None else str(row["node_ref"]),
+        status=str(row["status"]),
+        order_no=int(row["order_no"]),
+        created_at=str(row["created_at"]),
+    )
+
+
+def _to_gate(row: sqlite3.Row) -> GateRecord:
+    return GateRecord(
+        gate_id=str(row["gate_id"]),
+        turn_id=str(row["turn_id"]),
+        state=str(row["state"]),
+        order_no=int(row["order_no"]),
+        submitted_at=None if row["submitted_at"] is None else str(row["submitted_at"]),
+        payload_ref=None if row["payload_ref"] is None else str(row["payload_ref"]),
+    )
+
+
+def list_steps(conn: sqlite3.Connection, turn_id: str) -> list[StepRecord]:
+    rows = conn.execute(
+        f"SELECT {_STEP_COLUMNS} FROM steps WHERE turn_id = ? ORDER BY order_no",
+        (turn_id,),
+    ).fetchall()
+    return [_to_step(row) for row in rows]
+
+
+def count_steps(conn: sqlite3.Connection, turn_id: str) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM steps WHERE turn_id = ?", (turn_id,)
+    ).fetchone()
+    return 0 if row is None else int(row["n"])
+
+
+def insert_step(
+    conn: sqlite3.Connection,
+    *,
+    turn_id: str,
+    node_ref: str,
+    order_no: int,
+    created_at: str,
+    step_id: str | None = None,
+    status: str = "PENDING",
+) -> StepRecord:
+    identifier = step_id or str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO steps (step_id, turn_id, node_ref, status, order_no, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (identifier, turn_id, node_ref, status, order_no, created_at),
+    )
+    row = conn.execute(
+        f"SELECT {_STEP_COLUMNS} FROM steps WHERE step_id = ?", (identifier,)
+    ).fetchone()
+    return _to_step(row)
+
+
+def delete_steps(conn: sqlite3.Connection, turn_id: str) -> int:
+    cursor = conn.execute("DELETE FROM steps WHERE turn_id = ?", (turn_id,))
+    return int(cursor.rowcount)
+
+
+def list_gates(conn: sqlite3.Connection, turn_id: str) -> list[GateRecord]:
+    rows = conn.execute(
+        f"SELECT {_GATE_COLUMNS} FROM gates WHERE turn_id = ? ORDER BY order_no",
+        (turn_id,),
+    ).fetchall()
+    return [_to_gate(row) for row in rows]
+
+
+def count_gates(conn: sqlite3.Connection, turn_id: str) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM gates WHERE turn_id = ?", (turn_id,)
+    ).fetchone()
+    return 0 if row is None else int(row["n"])
+
+
+def insert_gate(
+    conn: sqlite3.Connection,
+    *,
+    turn_id: str,
+    gate_id: str,
+    order_no: int,
+    state: str = "PENDING_GATE",
+    submitted_at: str | None = None,
+    payload_ref: str | None = None,
+) -> GateRecord:
+    conn.execute(
+        "INSERT INTO gates (gate_id, turn_id, state, order_no, submitted_at, "
+        "payload_ref) VALUES (?, ?, ?, ?, ?, ?)",
+        (gate_id, turn_id, state, order_no, submitted_at, payload_ref),
+    )
+    row = conn.execute(
+        f"SELECT {_GATE_COLUMNS} FROM gates WHERE gate_id = ?", (gate_id,)
+    ).fetchone()
+    return _to_gate(row)

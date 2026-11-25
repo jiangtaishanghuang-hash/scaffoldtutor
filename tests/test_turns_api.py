@@ -128,8 +128,8 @@ def test_create_turn_writes_turn_created_event(db) -> None:
 
     body = _body(list_turn_events(turn_id, STUDENT))
 
-    assert [item["type"] for item in body] == ["TURN_CREATED"]
-    assert body[0]["seq"] == 1
+    assert [item["type"] for item in body["items"]] == ["TURN_CREATED"]
+    assert body["items"][0]["seq"] == 1
     conn = api_db.get_connection()
     try:
         row = conn.execute(
@@ -200,7 +200,7 @@ def test_list_events_after_zero_returns_all_in_order(db) -> None:
     response = list_turn_events(turn_id, STUDENT, after_seq=0)
 
     assert response.status_code == 200
-    assert [item["seq"] for item in _body(response)] == [1, 2, 3, 4]
+    assert [item["seq"] for item in _body(response)["items"]] == [1, 2, 3, 4]
 
 
 def test_list_events_after_max_returns_empty(db) -> None:
@@ -211,7 +211,24 @@ def test_list_events_after_max_returns_empty(db) -> None:
     response = list_turn_events(turn_id, STUDENT, after_seq=4)
 
     assert response.status_code == 200
-    assert _body(response) == []
+    assert _body(response)["items"] == []
+    assert _body(response)["has_more"] is False
+
+
+def test_list_events_limit_reports_has_more(db) -> None:
+    turn_id = _create_turn()
+    for seq in (2, 3, 4):
+        _insert_event(turn_id, seq)
+
+    first = _body(list_turn_events(turn_id, STUDENT, after_seq=0, limit=2))
+
+    assert [item["seq"] for item in first["items"]] == [1, 2]
+    assert first["has_more"] is True
+
+    second = _body(list_turn_events(turn_id, STUDENT, after_seq=2, limit=2))
+
+    assert [item["seq"] for item in second["items"]] == [3, 4]
+    assert second["has_more"] is False
 
 
 def test_list_events_sets_no_store(db) -> None:
@@ -241,8 +258,8 @@ def test_list_events_payload_is_decoded_object(db) -> None:
 
     body = _body(list_turn_events(turn_id, STUDENT))
 
-    assert body[-1]["type"] == "PLAN_VALIDATED"
-    assert body[-1]["payload"] == {"plan_id": "pl-1", "plan_version": 1}
+    assert body["items"][-1]["type"] == "PLAN_VALIDATED"
+    assert body["items"][-1]["payload"] == {"plan_id": "pl-1", "plan_version": 1}
 
 def _count_turns() -> int:
     conn = api_db.get_connection()

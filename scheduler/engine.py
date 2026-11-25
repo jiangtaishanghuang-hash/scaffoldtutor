@@ -435,6 +435,13 @@ def apply_event(
                 turn_id,
                 str(event),
             )
+        # 计划版本钩子可能追加非迁移事件（材料化写入 STEP_CREATED），
+        # turns.seq 会继续前进；返回值必须是真实序号，否则客户端拿旧游标重拉。
+        seq_row = conn.execute(
+            "SELECT seq FROM turns WHERE turn_id = ?", (turn_id,)
+        ).fetchone()
+        if seq_row is not None:
+            next_seq = int(seq_row["seq"])
         conn.execute("COMMIT")
     except SchedulerError:
         _rollback_quietly(conn)

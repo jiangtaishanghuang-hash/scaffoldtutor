@@ -468,7 +468,7 @@ def test_events_respect_scope(auth_db) -> None:
     own = list_turn_events(turn_id, owner, 0)
     denied = _error(list_turn_events, turn_id, peer, 0)
 
-    own_events = json.loads(own.body)
+    own_events = json.loads(own.body)["items"]
     assert [item["type"] for item in own_events] == ["TURN_CREATED"]
     assert own_events[0]["seq"] == 1
     assert own.headers["cache-control"] == "no-store"

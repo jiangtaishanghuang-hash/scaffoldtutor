@@ -372,7 +372,13 @@ def test_event_payload_contract():
     outcome, _, submitter, _ = _run([_response(VALID_PAYLOAD)])
     assert outcome.ok is True
     call = submitter.calls[0]
-    assert set(call["payload"]) == {"plan_id", "plan_version"}
+    # 计划内容跟着 PLAN_VALIDATED 一起落库，材料化才有东西可投影。
+    assert set(call["payload"]) == {
+        "plan_id",
+        "plan_version",
+        "nodes",
+        "dependencies",
+    }
     parsed = PlanValidatedPayload.model_validate(call["payload"])
     assert parsed.plan_id == outcome.plan.plan_id
     assert parsed.plan_version == 1

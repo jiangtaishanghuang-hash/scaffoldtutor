@@ -64,6 +64,11 @@ class TurnEventItem(BaseModel):
     created_at: str
 
 
+class TurnEventListResponse(BaseModel):
+    items: list[TurnEventItem]
+    has_more: bool
+
+
 class ErrorDetail(BaseModel):
     code: str
     message: str

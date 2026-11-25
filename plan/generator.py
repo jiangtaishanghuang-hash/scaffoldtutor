@@ -449,6 +449,12 @@ def generate_plan(
             payload = {
                 "plan_id": plan.plan_id,
                 "plan_version": PLAN_VERSION_INITIAL,
+                # 计划内容与事件同批落库：计划版本材料化成执行图（steps）时
+                # 只认这份内容，不再回头调用模型。
+                "nodes": [node.model_dump() for node in plan.nodes],
+                "dependencies": [
+                    dependency.model_dump() for dependency in plan.dependencies
+                ],
             }
             try:
                 applied = submitter(

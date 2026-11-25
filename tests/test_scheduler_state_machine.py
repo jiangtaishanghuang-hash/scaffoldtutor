@@ -17,6 +17,7 @@ import scheduler
 from api.db import get_connection, init_db
 from models import TurnStatus
 from scheduler.enums import (
+    NON_TRANSITION_EVENTS,
     GuardMode,
     SchedulerErrorCode,
     StepStatus,
@@ -343,10 +344,16 @@ def test_ST02_unknown_event_rejected(db):
 def test_ST03_all_combinations_covered():
     states = [None, *TurnStatus]
     events = list(TurnEvent)
-    assert len(states) * len(events) == 42
+    # 7 种状态（含"未知"）× 10 种事件：枚举扩容后必须整体重扫一遍，
+    # 免得新事件悄悄绕开"要么有迁移、要么有拒绝码"的约束。
+    assert len(states) * len(events) == 70
     for state in states:
         for event in events:
             candidates = lookup(state, event)
+            if event in NON_TRANSITION_EVENTS:
+                # 非迁移事件不参与状态机，只能走 scheduler.events 写入。
+                assert candidates == ()
+                continue
             if state in (TurnStatus.DONE, TurnStatus.FAILED):
                 assert candidates == ()
                 assert rejection_code(state, event) is SchedulerErrorCode.TERMINAL_STATE

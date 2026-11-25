@@ -33,3 +33,9 @@ dsh-session-*.zip
 .arts/
 .merkle-snapshot.json
 .env.example.bak-*
+
+# 本机会话产物（DSH 沙箱测试辅助，不入库）
+.pytmp/
+.pytest-shim/
+.pytest-full-before.txt
+.pytest-out.txt

@@ -29,14 +29,15 @@ SCHEMA_VERSION = "1.0"
 logger = logging.getLogger("api.db")
 
 # 枚举列的取值必须与领域枚举一致；新增枚举值时同时改这里和 schema.sql。
-ENUM_CHECKS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "turns": ("status", tuple(status.value for status in TurnStatus)),
-    "steps": ("status", tuple(status.value for status in StepStatus)),
-    "events": ("type", tuple(event.value for event in TurnEvent)),
+# 每张表可以有多个受检列：events 只查 type，plan_versions 将来可加 status/source。
+ENUM_CHECKS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "turns": (("status", tuple(status.value for status in TurnStatus)),),
+    "steps": (("status", tuple(status.value for status in StepStatus)),),
+    "events": (("type", tuple(event.value for event in TurnEvent)),),
 }
 
 _ENUM_CHECKS_KEY = "enum_checks"
-_ENUM_CHECKS_VERSION = "v1"
+_ENUM_CHECKS_VERSION = "v2"
 
 # KB 结构自检结果：只由 init_db 写入，请求路径只读；False 时 /api/kb/* 一律 503。
 _KB_SCHEMA_OK: bool = True
@@ -154,6 +155,9 @@ _LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     ("turns", (("plan_version", "INTEGER"), ("client_request_id", "TEXT"))),
     ("kb_libraries", (("deleted_at", "TEXT"), ("idempotency_key", "TEXT"))),
     ("kb_cards", _KB_CARD_COLUMNS),
+    # schema.sql 的 ux_gates_turn_order 引用 order_no：老库没有这一列时，
+    # executescript 会在建索引处整体失败，后面的迁移都跑不到。
+    ("gates", (("order_no", "INTEGER NOT NULL DEFAULT 0"),)),
 )
 
 
@@ -278,18 +282,70 @@ def _has_enum_check(sql: str, column: str) -> bool:
     return pattern.search(sql) is not None
 
 
-def missing_enum_checks(conn: sqlite3.Connection) -> list[str]:
-    """返回缺少枚举 CHECK 约束的表名（表不存在也算缺失）。
+def _enum_columns_ok(
+    sql: str, columns: tuple[tuple[str, tuple[str, ...]], ...]
+) -> list[str]:
+    """返回该表里 CHECK 约束与领域枚举不一致的列名。"""
+    problems: list[str] = []
+    for column, allowed in columns:
+        actual = _checked_values(sql, column)
+        if (
+            actual is None
+            or len(actual) != len(allowed)
+            or set(actual) != set(allowed)
+        ):
+            problems.append(column)
+    return problems
 
-    SQLite 的 `ALTER TABLE` 不能加 CHECK，历史库只能重建表来获得约束，
-    因此这里只做检测与告警，不在启动路径上改结构。
+
+def missing_enum_checks(conn: sqlite3.Connection) -> list[str]:
+    """返回枚举 CHECK 缺失或过期的表名（表不存在也算缺失）。
+
+    SQLite 的 `ALTER TABLE` 不能加 CHECK，历史库只能重建表来获得约束。
+    唯一会自动重建的是 events（T-03）：它的新事件类型是材料化的前提，
+    其余表仍只做检测与告警。
     """
     missing: list[str] = []
-    for table, (column, _allowed) in ENUM_CHECKS.items():
+    for table, columns in ENUM_CHECKS.items():
         sql = _table_sql(conn, table)
-        if sql is None or not _has_enum_check(sql, column):
+        if sql is None or _enum_columns_ok(sql, columns):
             missing.append(table)
     return missing
+
+
+def _events_enum_outdated(conn: sqlite3.Connection) -> bool:
+    sql = _table_sql(conn, "events")
+    if sql is None:
+        return False
+    return bool(_enum_columns_ok(sql, ENUM_CHECKS["events"]))
+
+
+def _relocate_legacy_events(conn: sqlite3.Connection) -> bool:
+    """把枚举过期的 events 表改名让位，等 schema.sql 建出 10 值新表后回填。
+
+    SQLite 不能给已有表加 CHECK，只能用"改名 → 重建 → 回填 → 删旧表"。
+    索引要先删：改名后索引名仍被占用，schema.sql 的 CREATE INDEX 会静默沿用。
+    """
+    if not _events_enum_outdated(conn):
+        return False
+    for index in ("idx_events_turn_seq", "idx_events_turn_type_created"):
+        conn.execute(f"DROP INDEX IF EXISTS {index}")
+    conn.execute("ALTER TABLE events RENAME TO events_legacy")
+    logger.info(
+        "events table relocated for rebuild (%d enum values)", len(TurnEvent)
+    )
+    return True
+
+
+def _restore_legacy_events(conn: sqlite3.Connection) -> None:
+    # 旧 CHECK 的取值是新集合的子集，回填不会撞约束；真撞了就说明库里
+    # 有历史脏数据，让 IntegrityError 冒出来中断启动，而不是悄悄丢事件。
+    conn.execute(
+        "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
+        "SELECT event_id, turn_id, type, payload, seq, created_at FROM events_legacy"
+    )
+    conn.execute("DROP TABLE events_legacy")
+    logger.info("legacy events copied into the rebuilt table")
 
 
 def _record_enum_checks(conn: sqlite3.Connection) -> None:
@@ -335,7 +391,12 @@ def init_db() -> bool:
             # 老库先补列，再整份执行 schema.sql：否则 CREATE INDEX 会引用
             # 尚未补上的列，报 "no such column" 并中断启动。
             _repair_legacy_columns(conn)
+            # 枚举过期的 events 必须先腾位置：executescript 里的
+            # CREATE TABLE IF NOT EXISTS 不会改动已存在的旧表。
+            relocated_events = _relocate_legacy_events(conn)
             conn.executescript(schema_sql)
+            if relocated_events:
+                _restore_legacy_events(conn)
             _ensure_turns_plan_version_column(conn)
             _ensure_turns_client_request_id_column(conn)
             _ensure_kb_card_columns(conn)

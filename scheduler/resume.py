@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from infra.db import get_connection
 from models import TurnStatus
-from scheduler.enums import GuardMode, SchedulerErrorCode
+from scheduler.enums import GuardMode, NON_TRANSITION_EVENTS, SchedulerErrorCode
 from scheduler.errors import ReplayResult, ResumeResult, SchedulerError
 from scheduler.guards import (
     GUARDS,
@@ -45,6 +45,11 @@ def replay_events(events: Sequence[StoredEvent]) -> ReplayResult:
             payload = parse(event_type, _payload_mapping(event.payload))
         except (SchedulerError, ValueError, TypeError):
             return ReplayResult(state, expected, False, seq)
+        # 非迁移事件只记录事实（材料化 / 提示 / 驳回留痕），不改变回合状态；
+        # 跳过而不是落进 lookup() 的"无候选"分支，否则合法回合会被误判不一致。
+        if event_type in NON_TRANSITION_EVENTS:
+            expected += 1
+            continue
         candidates = lookup(state, event_type)
         if not candidates:
             return ReplayResult(state, expected, False, seq)

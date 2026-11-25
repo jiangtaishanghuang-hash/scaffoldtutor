@@ -26,9 +26,34 @@ class TurnCreatedPayload(_BasePayload):
         return self
 
 
+class PlanNodePayload(_BasePayload):
+    node_id: str
+    node_ref: str
+    title: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "PlanNodePayload":
+        if not self.node_id.strip():
+            raise ValueError("node_id must not be blank")
+        if not self.node_ref.strip():
+            raise ValueError("node_ref must not be blank")
+        return self
+
+
+class PlanDependencyPayload(_BasePayload):
+    from_node: str
+    to_node: str
+
+
 class PlanValidatedPayload(_BasePayload):
     plan_id: str
     plan_version: int = Field(ge=1)
+    # 计划内容跟着事件一起落库：执行图（steps）是这份内容的投影，
+    # 只存 plan_id 的话，回放与材料化都无从重建"当时计划长什么样"。
+    # 字段与 plan/schema.py 对齐，但不直接 import：scheduler 是被 plan 依赖的
+    # 底层包，反向 import 会把依赖图拧成一个环。
+    nodes: list[PlanNodePayload] = Field(default_factory=list)
+    dependencies: list[PlanDependencyPayload] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _non_blank(self) -> "PlanValidatedPayload":
@@ -78,6 +103,47 @@ class TurnFailedPayload(_BasePayload):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class StepCreatedPayload(_BasePayload):
+    order_no: int = Field(ge=1)
+    node_ref: str
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "StepCreatedPayload":
+        if not self.node_ref.strip():
+            raise ValueError("node_ref must not be blank")
+        return self
+
+
+class GateCreatedPayload(_BasePayload):
+    order_no: int = Field(ge=1)
+    gate_id: str
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "GateCreatedPayload":
+        if not self.gate_id.strip():
+            raise ValueError("gate_id must not be blank")
+        return self
+
+
+class HintShownPayload(_BasePayload):
+    level: int = Field(ge=1, le=3)
+    order_no: int = Field(ge=1)
+    gate_id: str | None = None
+
+
+class GateRejectedPayload(_BasePayload):
+    gate_id: str
+    reason: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "GateRejectedPayload":
+        if not self.gate_id.strip():
+            raise ValueError("gate_id must not be blank")
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
+
+
 EventPayload = Union[
     TurnCreatedPayload,
     PlanValidatedPayload,
@@ -85,6 +151,10 @@ EventPayload = Union[
     StepCompletedPayload,
     GateResolvedPayload,
     TurnFailedPayload,
+    StepCreatedPayload,
+    GateCreatedPayload,
+    HintShownPayload,
+    GateRejectedPayload,
 ]
 
 
@@ -95,6 +165,10 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.STEP_COMPLETED: StepCompletedPayload,
     TurnEvent.GATE_RESOLVED: GateResolvedPayload,
     TurnEvent.TURN_FAILED: TurnFailedPayload,
+    TurnEvent.STEP_CREATED: StepCreatedPayload,
+    TurnEvent.GATE_CREATED: GateCreatedPayload,
+    TurnEvent.HINT_SHOWN: HintShownPayload,
+    TurnEvent.GATE_REJECTED: GateRejectedPayload,
 }
 
 

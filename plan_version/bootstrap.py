@@ -1,13 +1,23 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
 from plan_version import store
-from plan_version.enums import ApplyReason, ContentState, PlanVersionSource, PlanVersionStatus
+from plan_version.enums import (
+    ApplyReason,
+    ContentState,
+    MaterializeReason,
+    PlanVersionSource,
+    PlanVersionStatus,
+)
+from plan_version.materialize import materialize_plan
 from plan_version.models import ApplyOutcome
+
+logger = logging.getLogger("plan_version.bootstrap")
 
 
 def _utc_now() -> str:
@@ -85,10 +95,23 @@ def bootstrap_initial_version(
         raise sqlite3.Error(
             f"turn pointer update affected an unexpected number of rows: {turn_id}"
         )
+    # 初始版本同样要材料化：执行图是计划落地的投影，只登记版本不建 steps，
+    # 学生点"开始这一步"会因为没有这一步直接 GUARD_FAILED。
+    materialized = materialize_plan(
+        conn, turn_id=turn_id, version=1, plan_content=plan_content
+    )
+    if materialized.reason is MaterializeReason.INVALID_PLAN:
+        logger.warning(
+            "initial plan version of turn %s could not be materialized", turn_id
+        )
     return ApplyOutcome(
         turn_id=turn_id,
         applied=True,
         version=1,
         previous_version=None,
-        reason=ApplyReason.APPLIED,
+        reason=(
+            ApplyReason.EMPTY_PLAN
+            if materialized.reason is MaterializeReason.EMPTY_PLAN
+            else ApplyReason.APPLIED
+        ),
     )

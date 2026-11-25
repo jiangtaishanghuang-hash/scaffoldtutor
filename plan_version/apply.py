@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
 
 from infra.db import get_connection
 from plan_version import store
-from plan_version.enums import ApplyReason
+from plan_version.enums import ApplyReason, MaterializeReason
+from plan_version.materialize import materialize_plan
 from plan_version.models import ApplyOutcome
+
+logger = logging.getLogger("plan_version.apply")
 
 _TERMINAL_STATUSES = frozenset({"DONE", "FAILED"})
 
@@ -60,6 +64,30 @@ def maybe_apply_pending(
     if store.set_turn_pointer(conn, turn_id, pending.version) != 1:
         raise sqlite3.Error(
             f"turn pointer update affected an unexpected number of rows: {turn_id}"
+        )
+    # 版本落地后立刻材料化执行图：否则 STEP_STARTED/STEP_COMPLETED 的
+    # 状态机效果会因"没有这一步"直接 GUARD_FAILED，整条链路走不动。
+    materialized = materialize_plan(
+        conn,
+        turn_id=turn_id,
+        version=pending.version,
+        plan_content=pending.plan_content,
+    )
+    if materialized.reason is MaterializeReason.EMPTY_PLAN:
+        return ApplyOutcome(
+            turn_id=turn_id,
+            applied=True,
+            version=pending.version,
+            previous_version=previous,
+            reason=ApplyReason.EMPTY_PLAN,
+        )
+    if materialized.reason is MaterializeReason.INVALID_PLAN:
+        # 计划已入库、指针已更新，但内容材料化不了：库里可能是历史脏数据。
+        # 留告警但不回滚版本落库，避免把"可审计"变成"应用失败即丢版本"。
+        logger.warning(
+            "plan version %s of turn %s could not be materialized",
+            pending.version,
+            turn_id,
         )
     return ApplyOutcome(
         turn_id=turn_id,

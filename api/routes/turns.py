@@ -37,6 +37,7 @@ from api.schemas import (
     TurnDetailResponse,
     TurnDetailTurn,
     TurnEventItem,
+    TurnEventListResponse,
     TurnResponse,
 )
 from api.sse_codec import encode_chunk, encode_done, encode_error
@@ -632,11 +633,12 @@ def reject_turn_plan(
     )
 
 
-@router.get("/{turn_id}/events", response_model=list[TurnEventItem])
+@router.get("/{turn_id}/events", response_model=TurnEventListResponse)
 def list_turn_events(
     turn_id: str,
     principal: Annotated[Principal, Depends(get_principal)],
     after_seq: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> JSONResponse:
     if _fetch_turn_row(turn_id, principal) is None:
         _log_turn_miss(turn_id, principal)
@@ -645,26 +647,32 @@ def list_turn_events(
     try:
         conn = get_connection()
         try:
+            # 多取一条判断有没有下一页：COUNT(*) 要在同一事务里再查一次，
+            # 而 events 是只增表，limit+1 足够且不会读到半页。
             rows = conn.execute(
                 "SELECT event_id, type, payload, seq, created_at FROM events "
-                "WHERE turn_id = ? AND seq > ? ORDER BY seq ASC",
-                (turn_id, after_seq),
+                "WHERE turn_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
+                (turn_id, after_seq, limit + 1),
             ).fetchall()
         finally:
             conn.close()
     except sqlite3.Error as exc:
         raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
 
-    body = [
-        TurnEventItem(
-            event_id=row["event_id"],
-            type=row["type"],
-            payload=_decode_payload(row["payload"]),
-            seq=int(row["seq"]),
-            created_at=row["created_at"],
-        ).model_dump()
-        for row in rows
-    ]
+    has_more = len(rows) > limit
+    body = TurnEventListResponse(
+        items=[
+            TurnEventItem(
+                event_id=row["event_id"],
+                type=row["type"],
+                payload=_decode_payload(row["payload"]),
+                seq=int(row["seq"]),
+                created_at=row["created_at"],
+            )
+            for row in rows[:limit]
+        ],
+        has_more=has_more,
+    ).model_dump()
     return JSONResponse(content=body, headers={"Cache-Control": "no-store"})
 
 
