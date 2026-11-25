@@ -10,6 +10,20 @@ class TurnEvent(StrEnum):
     STEP_COMPLETED = "STEP_COMPLETED"
     GATE_RESOLVED = "GATE_RESOLVED"
     TURN_FAILED = "TURN_FAILED"
+    STEP_CREATED = "STEP_CREATED"
+    GATE_CREATED = "GATE_CREATED"
+    HINT_SHOWN = "HINT_SHOWN"
+    GATE_REJECTED = "GATE_REJECTED"
+
+
+NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
+    {
+        TurnEvent.STEP_CREATED,
+        TurnEvent.GATE_CREATED,
+        TurnEvent.HINT_SHOWN,
+        TurnEvent.GATE_REJECTED,
+    }
+)
 
 
 class StepStatus(StrEnum):
