@@ -42,7 +42,10 @@ def collect() -> dict[str, str]:
     digests: dict[str, str] = {}
     for path in files:
         relative = path.relative_to(ROOT).as_posix()
-        digests[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+        # 行尾归一：Windows 下 core.autocrlf=true 会让 checkout 把 LF 写成 CRLF，
+        # 直接对字节哈希会把"行尾翻转"误判成业务漂移（X7 假红）。统一按 LF 计算。
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        digests[relative] = hashlib.sha256(data).hexdigest()
     return dict(sorted(digests.items()))
 
 

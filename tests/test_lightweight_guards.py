@@ -135,7 +135,10 @@ def test_x7_business_files_did_not_drift() -> None:
         if not path.exists():
             changed.append(f"{relative}:missing")
             continue
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        # 与 scripts/lightweight_snapshot.py 保持一致：按 LF 归一后再哈希，
+        # 避免 Windows 上 core.autocrlf 把行尾翻转误判成业务漂移。
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        actual = hashlib.sha256(data).hexdigest()
         if actual != expected:
             changed.append(relative)
 
