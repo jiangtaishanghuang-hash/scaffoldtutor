@@ -874,7 +874,13 @@ def test_ST14_error_messages_do_not_leak_internals(db):
         lambda: resume_turn(corrupt)
     )
 
-    assert set(errors) == set(SchedulerErrorCode)
+    replay_only = {
+        SchedulerErrorCode.REPLAY_TARGET_INVALID,
+        SchedulerErrorCode.REPLAY_TARGET_UNREACHABLE,
+    }
+    # 这两个码由回放报告层与接口层抛出，不在 scheduler 三入口的触发面上，
+    # 改由 tests/test_turn_replay_api.py::A-05 / A-07 覆盖。
+    assert set(errors) == set(SchedulerErrorCode) - replay_only
     for code, error in errors.items():
         assert error.code is code
         assert error.message == ERROR_MESSAGES[code]

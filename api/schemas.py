@@ -77,6 +77,37 @@ class ErrorDetail(BaseModel):
 class ErrorResponse(BaseModel):
     error: ErrorDetail
 
+
+class TurnReplayEntry(BaseModel):
+    """时间轴单条目：一条事件在推演前缀中的定位与状态着色。"""
+
+    event_id: str
+    seq: int
+    type: str
+    payload: dict[str, object]
+    created_at: str
+    from_state: str | None
+    to_state: str | None
+    is_transition: bool
+    is_divergence: bool
+
+
+class TurnReplayResponse(BaseModel):
+    """回合回放结论：在 target_seq 处的前缀推演结果 + 一页时间轴条目。"""
+
+    turn_id: str
+    target_seq: int
+    max_seq: int
+    state: str | None
+    next_seq: int
+    event_count: int
+    consistent: bool
+    first_divergence: int | None
+    divergence_reason: str | None
+    matches_current: bool | None
+    entries: list[TurnReplayEntry] = Field(default_factory=list)
+    has_more: bool
+
 class PlanVersionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -38,6 +39,8 @@ from api.schemas import (
     TurnDetailTurn,
     TurnEventItem,
     TurnEventListResponse,
+    TurnReplayEntry,
+    TurnReplayResponse,
     TurnResponse,
 )
 from api.sse_codec import encode_chunk, encode_done, encode_error
@@ -66,7 +69,10 @@ from plan_version import store as plan_version_store
 from plan_version.enums import ContentState, PlanVersionSource, PlanVersionStatus
 from plan_version.errors import PlanVersionError, PlanVersionErrorCode, TurnAbsentError
 from scheduler.engine import create_turn as create_turn_in_state_machine
-from scheduler.errors import SchedulerError
+from scheduler.enums import SchedulerErrorCode
+from scheduler.errors import REASON_MESSAGES, SchedulerError
+from scheduler.replay import ReplayWindow, replay_turn_at
+from scheduler.replay import TurnReplayEntry as ReplayEntryDomain
 
 router = APIRouter(prefix="/api/turns", tags=["turns"])
 
@@ -245,7 +251,7 @@ def list_turns(
 def _fetch_turn_row(turn_id: str, principal: Principal) -> sqlite3.Row | None:
     clause = turn_scope(principal)
     sql = (
-        "SELECT t.turn_id, t.student_id, t.topic, t.status "
+        "SELECT t.turn_id, t.student_id, t.topic, t.status, t.seq "
         "FROM turns t WHERE t.turn_id = ?"
         f" AND {clause.sql_fragment}"
     )
@@ -282,6 +288,18 @@ def _log_turn_miss(turn_id: str, principal: Principal) -> None:
         reason="scope_denied" if exists else "not_found",
         target=turn_id,
     )
+
+
+def _require_turn_status(raw: object, turn_id: str) -> TurnStatus:
+    """解析回合状态；记录值非法时给出专属错误码而不是 500。"""
+    try:
+        return TurnStatus(str(raw))
+    except ValueError as exc:
+        raise ApiError(
+            422,
+            "REPLAY_TARGET_INVALID",
+            f"回合状态记录异常（{turn_id}），无法回放",
+        ) from exc
 
 
 def _parse_plan_version(row: sqlite3.Row | None) -> int | None:
@@ -674,6 +692,100 @@ def list_turn_events(
         has_more=has_more,
     ).model_dump()
     return JSONResponse(content=body, headers={"Cache-Control": "no-store"})
+
+
+def _replay_entry_view(entry: ReplayEntryDomain) -> TurnReplayEntry:
+    return TurnReplayEntry(
+        event_id=entry.event_id,
+        seq=entry.seq,
+        type=entry.type,
+        payload=dict(entry.payload),
+        created_at=entry.created_at,
+        from_state=entry.from_state,
+        to_state=entry.to_state,
+        is_transition=entry.is_transition,
+        is_divergence=entry.is_divergence,
+    )
+
+
+@router.get("/{turn_id}/replay", response_model=TurnReplayResponse)
+def replay_turn(
+    turn_id: str,
+    principal: Annotated[Principal, Depends(get_principal)],
+    target_seq: Annotated[int | None, Query()] = None,
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> JSONResponse:
+    """只读推演：在 target_seq 处回放该回合并给出一致性结论。"""
+    started = time.monotonic()
+    row = _fetch_turn_row(turn_id, principal)
+    if row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+
+    if target_seq is not None and target_seq < 1:
+        raise ApiError(422, "REPLAY_TARGET_INVALID", "目标序号必须大于等于 1")
+
+    status = _require_turn_status(row["status"], turn_id)
+    try:
+        report = replay_turn_at(
+            turn_id,
+            current_status=status,
+            current_seq=int(row["seq"]),
+            target_seq=target_seq,
+            window=ReplayWindow(after_seq=after_seq, limit=limit),
+            conn_factory=get_connection,
+        )
+    except SchedulerError as exc:
+        if exc.code in (
+            SchedulerErrorCode.REPLAY_TARGET_UNREACHABLE,
+            SchedulerErrorCode.REPLAY_TARGET_INVALID,
+        ):
+            raise ApiError(422, exc.code.value, str(exc)) from exc
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    payload = TurnReplayResponse(
+        turn_id=report.turn_id,
+        target_seq=report.target_seq,
+        max_seq=report.max_seq,
+        state=None if report.state is None else str(report.state),
+        next_seq=report.next_seq,
+        event_count=report.event_count,
+        consistent=report.consistent,
+        first_divergence=report.first_divergence,
+        divergence_reason=(
+            None
+            if report.divergence_reason is None
+            else str(report.divergence_reason.value)
+        ),
+        matches_current=report.matches_current,
+        entries=[_replay_entry_view(entry) for entry in report.entries],
+        has_more=report.has_more,
+    ).model_dump()
+
+    log_auth_event(
+        "scope",
+        "allow",
+        user=principal.user_id,
+        reason="replay",
+        target=turn_id,
+    )
+    logger.info(
+        "turn_replay turn_id=%s target_seq=%s event_count=%s consistent=%s "
+        "first_divergence=%s divergence_reason=%s elapsed_ms=%.2f",
+        report.turn_id,
+        report.target_seq,
+        report.event_count,
+        report.consistent,
+        report.first_divergence,
+        None
+        if report.divergence_reason is None
+        else REASON_MESSAGES[report.divergence_reason],
+        (time.monotonic() - started) * 1000,
+    )
+    return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/{turn_id}/stream")

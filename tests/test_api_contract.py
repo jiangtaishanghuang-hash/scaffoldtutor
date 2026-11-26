@@ -36,7 +36,7 @@ HTTP_METHODS = frozenset(
 )
 
 # 契约里允许不挂 pydantic 模型的分量（枚举 / 纯字符串承载）
-NON_MODEL_SCHEMAS = frozenset({"TurnStatus"})
+NON_MODEL_SCHEMAS = frozenset({"TurnStatus", "DivergenceReason"})
 
 
 def _load_contract() -> dict[str, Any]:

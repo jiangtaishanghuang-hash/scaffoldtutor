@@ -437,6 +437,53 @@ paths:
         '404':
           $ref: '#/components/responses/TurnNotFound'
 
+  /api/turns/{turn_id}/replay:
+    get:
+      operationId: replayTurn
+      tags: [turns]
+      summary: 只读推演（零写入；分歧点之后状态不可知）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: target_seq
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: after_seq
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: >
+            推演结论 + 时间轴窗口。consistent=false 仍是 200（分歧是结论不是错误）；
+            matches_current 仅在 target_seq 等于 max_seq 时有值，中间序号为 null。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnReplayResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '422':
+          description: >
+            目标序号非法（REPLAY_TARGET_INVALID）、超出已有事件
+            （REPLAY_TARGET_UNREACHABLE）或回合状态记录异常（VALIDATION_ERROR）。
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/evaluations/draft:
     post:
       operationId: generateEvaluationDraft
@@ -1580,6 +1627,68 @@ components:
           type: integer
         created_at:
           type: string
+    TurnReplayEntry:
+      type: object
+      required:
+        [event_id, seq, type, payload, created_at, from_state, to_state,
+         is_transition, is_divergence]
+      properties:
+        event_id:
+          type: string
+        seq:
+          type: integer
+        type:
+          type: string
+        payload:
+          type: object
+        created_at:
+          type: string
+        from_state:
+          type: [string, 'null']
+        to_state:
+          type: [string, 'null']
+        is_transition:
+          type: boolean
+        is_divergence:
+          type: boolean
+    TurnReplayResponse:
+      type: object
+      required:
+        [turn_id, target_seq, max_seq, state, next_seq, event_count, consistent,
+         first_divergence, divergence_reason, matches_current, has_more]
+      properties:
+        turn_id:
+          type: string
+        target_seq:
+          type: integer
+        max_seq:
+          type: integer
+        state:
+          type: [string, 'null']
+        next_seq:
+          type: integer
+        event_count:
+          type: integer
+        consistent:
+          type: boolean
+        first_divergence:
+          type: [integer, 'null']
+        divergence_reason:
+          oneOf:
+            - $ref: '#/components/schemas/DivergenceReason'
+            - type: 'null'
+        matches_current:
+          type: [boolean, 'null']
+        entries:
+          type: array
+          default: []
+          items:
+            $ref: '#/components/schemas/TurnReplayEntry'
+        has_more:
+          type: boolean
+    DivergenceReason:
+      type: string
+      enum: [event_empty, seq_gap, payload_invalid, guard_unsatisfied, final_state_mismatch]
     BreakerView:
       type: object
       required: [scope_id, state, failure_count, success_count, updated_at]

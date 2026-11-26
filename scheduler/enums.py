@@ -79,8 +79,17 @@ class SchedulerErrorCode(StrEnum):
     SEQ_CONFLICT = "SEQ_CONFLICT"
     STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE"
     STATE_INCONSISTENT = "STATE_INCONSISTENT"
+    REPLAY_TARGET_INVALID = "REPLAY_TARGET_INVALID"
+    REPLAY_TARGET_UNREACHABLE = "REPLAY_TARGET_UNREACHABLE"
 
 
 class GuardMode(StrEnum):
     ONLINE = "ONLINE"
     REPLAY = "REPLAY"
+
+class DivergenceReason(StrEnum):
+    EVENT_EMPTY = "event_empty"
+    SEQ_GAP = "seq_gap"
+    PAYLOAD_INVALID = "payload_invalid"
+    GUARD_UNSATISFIED = "guard_unsatisfied"
+    FINAL_STATE_MISMATCH = "final_state_mismatch"

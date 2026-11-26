@@ -8,6 +8,8 @@ const ERROR_MESSAGE_MAP: Record<string, string> = {
   CLASS_NOT_FOUND: '未找到相关班级',
   STORAGE_UNAVAILABLE: '服务暂不可用，请稍后重试',
   TURN_NOT_FOUND: '未找到相关记录',
+  REPLAY_TARGET_INVALID: '目标序号不合法，请重新选择',
+  REPLAY_TARGET_UNREACHABLE: '目标序号超出已有事件，已回到最新进度',
   VALIDATION_ERROR: '提交内容不合规，请检查后重试',
   INTERNAL_ERROR: '服务异常，请稍后重试',
   STREAM_ABORTED: '服务异常，请稍后重试',

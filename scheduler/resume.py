@@ -4,10 +4,16 @@ import json
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from infra.db import get_connection
 from models import TurnStatus
-from scheduler.enums import GuardMode, NON_TRANSITION_EVENTS, SchedulerErrorCode
+from scheduler.enums import (
+    DivergenceReason,
+    GuardMode,
+    NON_TRANSITION_EVENTS,
+    SchedulerErrorCode,
+)
 from scheduler.errors import ReplayResult, ResumeResult, SchedulerError
 from scheduler.guards import (
     GUARDS,
@@ -17,6 +23,9 @@ from scheduler.guards import (
 )
 from scheduler.payloads import parse
 from scheduler.transitions import lookup, normalize_event_type
+
+if TYPE_CHECKING:
+    from scheduler.replay import ReplayStep
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,27 +41,78 @@ def _payload_mapping(raw: Mapping[str, object] | str) -> Mapping[str, object]:
     return raw
 
 
-def replay_events(events: Sequence[StoredEvent]) -> ReplayResult:
+def _emit(
+    observe: Callable[[ReplayStep], None] | None,
+    seq: int,
+    from_state: TurnStatus | None,
+    to_state: TurnStatus | None,
+    is_transition: bool,
+    applied: bool,
+) -> None:
+    if observe is None:
+        return
+    # 运行期需要真实类对象；模块级导入会与 scheduler.replay 形成循环依赖，
+    # 因此延迟到回调真正发生时再取（observe 为 None 时不付出任何代价）。
+    from scheduler.replay import ReplayStep
+
+    observe(
+        ReplayStep(
+            seq=seq,
+            from_state=from_state,
+            to_state=to_state,
+            is_transition=is_transition,
+            applied=applied,
+        )
+    )
+
+
+def replay_events(
+    events: Sequence[StoredEvent],
+    *,
+    observe: Callable[[ReplayStep], None] | None = None,
+) -> ReplayResult:
     ordered = sorted(events, key=lambda event: int(event.seq))
     state: TurnStatus | None = None
     expected = 1
     for event in ordered:
         seq = int(event.seq)
         if seq != expected:
-            return ReplayResult(state, expected, False, seq)
+            _emit(observe, expected, state, None, True, False)
+            return ReplayResult(
+                state,
+                expected,
+                False,
+                seq,
+                divergence_reason=DivergenceReason.SEQ_GAP,
+            )
         try:
             event_type = normalize_event_type(event.type)
             payload = parse(event_type, _payload_mapping(event.payload))
         except (SchedulerError, ValueError, TypeError):
-            return ReplayResult(state, expected, False, seq)
+            _emit(observe, seq, state, None, True, False)
+            return ReplayResult(
+                state,
+                expected,
+                False,
+                seq,
+                divergence_reason=DivergenceReason.PAYLOAD_INVALID,
+            )
         # 非迁移事件只记录事实（材料化 / 提示 / 驳回留痕），不改变回合状态；
         # 跳过而不是落进 lookup() 的"无候选"分支，否则合法回合会被误判不一致。
         if event_type in NON_TRANSITION_EVENTS:
+            _emit(observe, seq, state, None, False, False)
             expected += 1
             continue
         candidates = lookup(state, event_type)
         if not candidates:
-            return ReplayResult(state, expected, False, seq)
+            _emit(observe, seq, state, None, True, False)
+            return ReplayResult(
+                state,
+                expected,
+                False,
+                seq,
+                divergence_reason=DivergenceReason.GUARD_UNSATISFIED,
+            )
         ctx = TransitionContext(
             turn_id="",
             from_state=state,
@@ -66,7 +126,15 @@ def replay_events(events: Sequence[StoredEvent]) -> ReplayResult:
             (item for item in candidates if GUARDS[item.guard](ctx).ok), None
         )
         if chosen is None:
-            return ReplayResult(state, expected, False, seq)
+            _emit(observe, seq, state, None, True, False)
+            return ReplayResult(
+                state,
+                expected,
+                False,
+                seq,
+                divergence_reason=DivergenceReason.GUARD_UNSATISFIED,
+            )
+        _emit(observe, seq, state, chosen.to_state, True, True)
         state = chosen.to_state
         expected += 1
     return ReplayResult(state, expected, True, None)
