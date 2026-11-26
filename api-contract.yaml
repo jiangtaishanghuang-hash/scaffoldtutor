@@ -16,6 +16,8 @@ tags:
   - name: classes
   - name: turns
   - name: plan-versions
+  - name: heatmap
+  - name: turns_heatmap
 
 paths:
   /health:
@@ -156,6 +158,7 @@ paths:
     get:
       operationId: getClassHeatmap
       tags: [heatmap]
+      deprecated: true
       summary: 认知热力图（纯 SQL 聚合，按 node_ref 统计班级卡点）
       parameters:
         - $ref: '#/components/parameters/ClassId'
@@ -177,6 +180,7 @@ paths:
     get:
       operationId: getClassHeatmapDrilldown
       tags: [heatmap]
+      deprecated: true
       summary: 单节点下钻（谁卡在这个节点、提示了几次）
       parameters:
         - $ref: '#/components/parameters/ClassId'
@@ -481,6 +485,71 @@ paths:
           description: >
             目标序号非法（REPLAY_TARGET_INVALID）、超出已有事件
             （REPLAY_TARGET_UNREACHABLE）或回合状态记录异常（VALIDATION_ERROR）。
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/turns/{turn_id}/heatmap:
+    get:
+      operationId: getTurnHeatmap
+      tags: [turns_heatmap]
+      summary: 回合认知热力图（按 node_ref × 卡点阶段聚合，返回 Top3 密度）
+      description: >
+        只统计 HINT_SHOWN / STEP_FAILED / GATE_REJECTED 三类事件，其余事件计入
+        skipped 不参与聚合。响应带 Cache-Control: no-store。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 聚合结果；top 为密度最高的 3 个节点（同密度按 node_ref 升序）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnHeatmapResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/turns/{turn_id}/heatmap/{node_ref}:
+    get:
+      operationId: getTurnHeatmapDrilldown
+      tags: [turns_heatmap]
+      summary: 单节点事件下钻（按阶段过滤 + 截断标记）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - $ref: '#/components/parameters/NodeRef'
+        - name: stage
+          in: query
+          required: false
+          description: 只看某一卡点阶段；缺省返回该节点全部阶段
+          schema:
+            type: string
+            enum: [hint, practice, gate]
+        - name: limit
+          in: query
+          required: false
+          description: 返回条数上限；超过 200 按 200 处理，total 仍是命中总数
+          schema:
+            type: integer
+            minimum: 1
+            default: 50
+      responses:
+        '200':
+          description: 该节点事件明细；truncated=true 表示 total 大于返回条数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnHeatmapDrilldownResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
@@ -1620,6 +1689,7 @@ components:
             - GATE_CREATED
             - HINT_SHOWN
             - GATE_REJECTED
+            - STEP_FAILED
             - EVALUATION_INVALIDATED
         payload:
           type: object
@@ -1851,6 +1921,88 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/HeatmapStudent'
+    TurnHeatmapGroup:
+      type: object
+      required:
+        [node_ref, stage, hint_count, failed_count, rejected_count, total]
+      properties:
+        node_ref:
+          type: string
+        stage:
+          type: string
+          enum: [hint, practice, gate]
+        hint_count:
+          type: integer
+        failed_count:
+          type: integer
+        rejected_count:
+          type: integer
+        total:
+          type: integer
+    TurnHeatmapTopNode:
+      type: object
+      required: [node_ref, density]
+      properties:
+        node_ref:
+          type: string
+        density:
+          type: integer
+    TurnHeatmapResponse:
+      type: object
+      required: [turn_id, skipped]
+      properties:
+        turn_id:
+          type: string
+        skipped:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/TurnHeatmapGroup'
+        top:
+          type: array
+          items:
+            $ref: '#/components/schemas/TurnHeatmapTopNode'
+    TurnHeatmapEventItem:
+      type: object
+      required: [event_id, seq, type, stage, created_at]
+      properties:
+        event_id:
+          type: string
+        seq:
+          type: integer
+        type:
+          type: string
+        stage:
+          type: string
+          enum: [hint, practice, gate]
+        created_at:
+          type: string
+        hint_level:
+          type: [integer, 'null']
+        failed_reason:
+          type: [string, 'null']
+        attempt:
+          type: [integer, 'null']
+    TurnHeatmapDrilldownResponse:
+      type: object
+      required: [turn_id, node_ref, total, truncated]
+      properties:
+        turn_id:
+          type: string
+        node_ref:
+          type: string
+        stage:
+          type: [string, 'null']
+          enum: [hint, practice, gate, null]
+        total:
+          type: integer
+        truncated:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TurnHeatmapEventItem'
     TeacherTurnItem:
       type: object
       required: [turn_id, student_id, student_name, topic, status, updated_at]

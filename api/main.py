@@ -18,6 +18,7 @@ from api.routes import (
     heatmap,
     kb,
     plan_versions,
+    turn_heatmap,
     turns,
 )
 from lightweight.routing import RoutingConfig
@@ -91,6 +92,7 @@ app.include_router(auth.router)
 app.include_router(classes.router)
 app.include_router(kb.router)
 app.include_router(heatmap.router)
+app.include_router(turn_heatmap.router)
 app.include_router(evaluations.router)
 app.include_router(evaluations.turns_router)
 register_exception_handlers(app)

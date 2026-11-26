@@ -21,6 +21,7 @@ import { useAuthStore } from '@/stores/auth'
 import PlanDiffPanel from '@/teacher/components/PlanDiffPanel.vue'
 import PlanDagView from '@/teacher/components/PlanDagView.vue'
 import PlanTimeline from '@/teacher/components/PlanTimeline.vue'
+import TurnHeatmap from '@/teacher/components/TurnHeatmap.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -381,6 +382,9 @@ onMounted(() => {
 
           <h3 class="plans__subtitle">推演时间轴</h3>
           <PlanTimeline v-if="selected" :turn-id="selected.turnId" />
+
+          <h3 class="plans__subtitle">卡点热力图</h3>
+          <TurnHeatmap v-if="selected" :turn-id="selected.turnId" />
 
           <h3 class="plans__subtitle">调整计划</h3>
           <div class="plans__form">

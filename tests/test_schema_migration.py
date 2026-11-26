@@ -101,6 +101,7 @@ def test_legacy_events_table_is_rebuilt_and_rows_survive(
         ).fetchone()["sql"]
         assert "HINT_SHOWN" in events_sql
         assert "STEP_CREATED" in events_sql
+        assert "STEP_FAILED" in events_sql
 
         # 旧事件一条不少，且没有遗留的 events_legacy 影子表。
         assert conn.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"] == 1

@@ -129,11 +129,14 @@ class HintShownPayload(_BasePayload):
     level: int = Field(ge=1, le=3)
     order_no: int = Field(ge=1)
     gate_id: str | None = None
+    node_ref: str | None = None
 
 
 class GateRejectedPayload(_BasePayload):
     gate_id: str
     reason: str = Field(min_length=1, max_length=200)
+    node_ref: str | None = None
+    attempt: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _non_blank(self) -> "GateRejectedPayload":
@@ -141,6 +144,29 @@ class GateRejectedPayload(_BasePayload):
             raise ValueError("gate_id must not be blank")
         if not self.reason.strip():
             raise ValueError("reason must not be blank")
+        return self
+
+
+STEP_FAILED_REASON_CODES: frozenset[str] = frozenset(
+    {"judge_failed", "answer_invalid", "step_aborted"}
+)
+
+
+class StepFailedPayload(_BasePayload):
+    node_ref: str
+    reason_code: str
+    failed_seq: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "StepFailedPayload":
+        if not self.node_ref.strip():
+            raise ValueError("node_ref must not be blank")
+        if not self.reason_code.strip():
+            raise ValueError("reason_code must not be blank")
+        if self.reason_code not in STEP_FAILED_REASON_CODES:
+            raise ValueError(
+                f"reason_code must be one of {sorted(STEP_FAILED_REASON_CODES)}"
+            )
         return self
 
 
@@ -170,6 +196,7 @@ EventPayload = Union[
     GateCreatedPayload,
     HintShownPayload,
     GateRejectedPayload,
+    StepFailedPayload,
     EvaluationInvalidatedPayload,
 ]
 
@@ -185,6 +212,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.GATE_CREATED: GateCreatedPayload,
     TurnEvent.HINT_SHOWN: HintShownPayload,
     TurnEvent.GATE_REJECTED: GateRejectedPayload,
+    TurnEvent.STEP_FAILED: StepFailedPayload,
     TurnEvent.EVALUATION_INVALIDATED: EvaluationInvalidatedPayload,
 }
 

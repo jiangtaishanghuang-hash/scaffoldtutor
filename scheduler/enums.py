@@ -14,6 +14,7 @@ class TurnEvent(StrEnum):
     GATE_CREATED = "GATE_CREATED"
     HINT_SHOWN = "HINT_SHOWN"
     GATE_REJECTED = "GATE_REJECTED"
+    STEP_FAILED = "STEP_FAILED"
     EVALUATION_INVALIDATED = "EVALUATION_INVALIDATED"
 
 
@@ -23,6 +24,9 @@ NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
         TurnEvent.GATE_CREATED,
         TurnEvent.HINT_SHOWN,
         TurnEvent.GATE_REJECTED,
+        # 步骤失败是"业务事实"而不是状态迁移：记录一次判定未通过，
+        # 但回合仍停留在当前步骤，由教学流程决定后续动作。
+        TurnEvent.STEP_FAILED,
         # 熔断是"审计事实"而不是状态迁移：它必须落事件可统计，
         # 但不能把回合推进到别的状态（否则伪造引用能让回合卡死）。
         TurnEvent.EVALUATION_INVALIDATED,

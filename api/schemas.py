@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from api.heatmap.stages import HeatmapStage
 from models import TurnStatus
 
 
@@ -476,3 +477,44 @@ class HeatmapDrilldownResponse(BaseModel):
     class_id: str
     node_ref: str
     students: list[HeatmapStudent] = Field(default_factory=list)
+
+
+class TurnHeatmapGroup(BaseModel):
+    node_ref: str
+    stage: HeatmapStage
+    hint_count: int
+    failed_count: int
+    rejected_count: int
+    total: int
+
+
+class TurnHeatmapTopNode(BaseModel):
+    node_ref: str
+    density: int
+
+
+class TurnHeatmapResponse(BaseModel):
+    turn_id: str
+    skipped: int
+    groups: list[TurnHeatmapGroup] = Field(default_factory=list)
+    top: list[TurnHeatmapTopNode] = Field(default_factory=list)
+
+
+class TurnHeatmapEventItem(BaseModel):
+    event_id: str
+    seq: int
+    type: str
+    stage: HeatmapStage
+    created_at: str
+    hint_level: int | None = None
+    failed_reason: str | None = None
+    attempt: int | None = None
+
+
+class TurnHeatmapDrilldownResponse(BaseModel):
+    turn_id: str
+    node_ref: str
+    stage: HeatmapStage | None = None
+    total: int
+    truncated: bool
+    items: list[TurnHeatmapEventItem] = Field(default_factory=list)

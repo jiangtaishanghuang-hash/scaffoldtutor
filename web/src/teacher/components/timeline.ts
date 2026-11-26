@@ -82,6 +82,7 @@ const TYPE_LABELS: Record<string, string> = {
   GATE_CREATED: '门禁落库',
   HINT_SHOWN: '接收提示',
   GATE_REJECTED: '驳回门禁',
+  STEP_FAILED: '步骤未通过',
   EVALUATION_INVALIDATED: '评价作废'
 }
 
