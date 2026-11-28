@@ -21,6 +21,7 @@ TARGETS = (
     "context",
     "core",
     "evaluations",
+    "gate",
     "infra",
     "plan",
     "plan_version",

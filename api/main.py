@@ -16,6 +16,7 @@ from api.routes import (
     evaluations,
     health,
     heatmap,
+    hints,
     kb,
     plan_versions,
     turn_heatmap,
@@ -95,4 +96,5 @@ app.include_router(heatmap.router)
 app.include_router(turn_heatmap.router)
 app.include_router(evaluations.router)
 app.include_router(evaluations.turns_router)
+app.include_router(hints.router)
 register_exception_handlers(app)

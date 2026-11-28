@@ -16,6 +16,8 @@ class TurnEvent(StrEnum):
     GATE_REJECTED = "GATE_REJECTED"
     STEP_FAILED = "STEP_FAILED"
     EVALUATION_INVALIDATED = "EVALUATION_INVALIDATED"
+    # 提示被安全闸拦下：留痕用于计算泄露率（hint_rejected / 总提示）。
+    HINT_REJECTED = "HINT_REJECTED"
 
 
 NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
@@ -30,6 +32,8 @@ NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
         # 熔断是"审计事实"而不是状态迁移：它必须落事件可统计，
         # 但不能把回合推进到别的状态（否则伪造引用能让回合卡死）。
         TurnEvent.EVALUATION_INVALIDATED,
+        # 拦下提示同样是"审计事实"：不改回合状态，只证明安全闸生效。
+        TurnEvent.HINT_REJECTED,
     }
 )
 

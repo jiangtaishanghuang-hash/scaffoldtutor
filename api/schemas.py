@@ -518,3 +518,37 @@ class TurnHeatmapDrilldownResponse(BaseModel):
     total: int
     truncated: bool
     items: list[TurnHeatmapEventItem] = Field(default_factory=list)
+
+
+class HintRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str | None = Field(default=None, max_length=64)
+
+
+class HintGateView(BaseModel):
+    gate_id: str
+    checklist: list[str] = Field(default_factory=list)
+    created_at: str
+
+
+class HintResponse(BaseModel):
+    level: int
+    text: str
+    hints_remaining: int
+    fallback_used: bool = False
+    rejected_reason: str | None = None
+    gate: HintGateView | None = None
+
+
+class GateSubmitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reflection: str = Field(min_length=1)
+
+
+class GateSubmitResponse(BaseModel):
+    gate_id: str
+    state: str
+    submitted_at: str
+    next_hint_level: int

@@ -185,6 +185,29 @@ class EvaluationInvalidatedPayload(_BasePayload):
         return self
 
 
+HINT_SAFETY_REASON_CODES: frozenset[str] = frozenset(
+    {"code_leak", "answer_leak", "walkthrough", "too_long", "empty_hint"}
+)
+
+
+class HintRejectedPayload(_BasePayload):
+    """提示被安全闸拦下的留痕：只记闸门与原因，不记被拦文本。"""
+
+    level: int = Field(ge=1, le=3)
+    reason_code: str
+    gate: str = Field(min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def _known_reason(self) -> "HintRejectedPayload":
+        if self.reason_code not in HINT_SAFETY_REASON_CODES:
+            raise ValueError(
+                f"reason_code must be one of {sorted(HINT_SAFETY_REASON_CODES)}"
+            )
+        if not self.gate.strip():
+            raise ValueError("gate must not be blank")
+        return self
+
+
 EventPayload = Union[
     TurnCreatedPayload,
     PlanValidatedPayload,
@@ -198,6 +221,7 @@ EventPayload = Union[
     GateRejectedPayload,
     StepFailedPayload,
     EvaluationInvalidatedPayload,
+    HintRejectedPayload,
 ]
 
 
@@ -214,6 +238,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.GATE_REJECTED: GateRejectedPayload,
     TurnEvent.STEP_FAILED: StepFailedPayload,
     TurnEvent.EVALUATION_INVALIDATED: EvaluationInvalidatedPayload,
+    TurnEvent.HINT_REJECTED: HintRejectedPayload,
 }
 
 

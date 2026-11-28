@@ -553,6 +553,98 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/hints:
+    post:
+      operationId: requestHint
+      tags: [hints]
+      summary: 取下一级提示（第 2 级后建闸门；闸门未提交则 409）
+      description: >
+        提示文本来自 skills/hint.yaml，先过"代码闸 → 答案闸 → 形状闸"三道安全闸；
+        被拦时改发 fallback 模板并落 HINT_REJECTED 事件。第 2 级提示同时创建闸门，
+        学生提交思考之前不再放行提示（两次必进闸门）。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HintRequest'
+      responses:
+        '200':
+          description: 提示内容；gate 非空表示本级之后已建闸门
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HintResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          description: >
+            状态冲突：回合不在进行中（TURN_NOT_RUNNING）、闸门待提交
+            （HINT_GATE_PENDING）或提示已用完（HINTS_EXHAUSTED）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/turns/{turn_id}/gates/{gate_id}/submit:
+    post:
+      operationId: submitHintGate
+      tags: [hints]
+      summary: 提交闸门思考（只存 sha256 摘要，不存原文）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - $ref: '#/components/parameters/GateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GateSubmitRequest'
+      responses:
+        '200':
+          description: 闸门已放行；next_hint_level 为下一级可取的提示等级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateSubmitResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >
+            回合或闸门不存在 / 不可见（TURN_NOT_FOUND / GATE_NOT_FOUND；
+            不可见与不存在同码，防枚举）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 该闸门已提交过思考（GATE_ALREADY_SUBMITTED）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            思考过短或过长（REFLECTION_TOO_SHORT / REFLECTION_TOO_LONG）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/evaluations/draft:
     post:
       operationId: generateEvaluationDraft
@@ -1408,6 +1500,12 @@ components:
       required: true
       schema:
         type: string
+    GateId:
+      name: gate_id
+      in: path
+      required: true
+      schema:
+        type: string
 
   responses:
     Unauthorized:
@@ -1691,6 +1789,7 @@ components:
             - GATE_REJECTED
             - STEP_FAILED
             - EVALUATION_INVALIDATED
+            - HINT_REJECTED
         payload:
           type: object
         seq:
@@ -2446,3 +2545,66 @@ components:
           type: string
         deleted:
           type: boolean
+
+    HintRequest:
+      type: object
+      required: []
+      properties:
+        node_ref:
+          type: [string, 'null']
+          maxLength: 64
+
+    HintGateView:
+      type: object
+      required: [gate_id, created_at]
+      properties:
+        gate_id:
+          type: string
+        checklist:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+
+    HintResponse:
+      type: object
+      required: [level, text, hints_remaining]
+      properties:
+        level:
+          type: integer
+          minimum: 1
+          maximum: 3
+        text:
+          type: string
+        hints_remaining:
+          type: integer
+        fallback_used:
+          type: boolean
+        rejected_reason:
+          type: [string, 'null']
+        gate:
+          oneOf:
+            - $ref: '#/components/schemas/HintGateView'
+            - type: 'null'
+
+    GateSubmitRequest:
+      type: object
+      required: [reflection]
+      properties:
+        reflection:
+          type: string
+          minLength: 1
+
+    GateSubmitResponse:
+      type: object
+      required: [gate_id, state, submitted_at, next_hint_level]
+      properties:
+        gate_id:
+          type: string
+        state:
+          type: string
+        submitted_at:
+          type: string
+        next_hint_level:
+          type: integer

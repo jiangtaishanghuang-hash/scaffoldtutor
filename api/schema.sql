@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS events (
                              'STEP_COMPLETED', 'GATE_RESOLVED', 'TURN_FAILED',
                              'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
                              'GATE_REJECTED', 'STEP_FAILED',
-                             'EVALUATION_INVALIDATED')),
+                             'EVALUATION_INVALIDATED', 'HINT_REJECTED')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
