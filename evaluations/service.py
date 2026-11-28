@@ -105,9 +105,19 @@ def generate_draft(
             "该回合还没有执行图/事件，无法生成带证据的草稿",
         )
 
-    refs = list(proposed_refs) if proposed_refs is not None else [
-        ref.code for ref in catalog[:3]
-    ]
+    raw_refs = (
+        list(proposed_refs)
+        if proposed_refs is not None
+        else [ref.code for ref in catalog[:3]]
+    )
+    # 同一编号重复引用没有意义：去重保序，避免"证据条数"被重复项稀释。
+    refs = list(dict.fromkeys(raw_refs))
+    if not refs:
+        # 没有证据的草稿不能落库：它无法被核对，却能被确认后展示给学生。
+        raise EvaluationError(
+            EvaluationErrorCode.EMPTY_EVIDENCE,
+            "草稿必须至少引用一条证据（E 编号）",
+        )
     bad = evidence.invalid_refs(catalog, refs)
     now = _utc_now()
     evaluation_id = str(uuid.uuid4())

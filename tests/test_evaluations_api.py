@@ -162,6 +162,33 @@ def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
     assert tripped.value.code == "BREAKER_OPEN"
 
 
+def test_empty_evidence_refs_rejected_and_nothing_persisted(db):
+    with pytest.raises(ApiError) as empty:
+        _draft(evidence_refs=[])
+    assert empty.value.status_code == 422
+    assert empty.value.code == "EMPTY_EVIDENCE"
+
+    conn = api_db.get_connection()
+    try:
+        evaluations = conn.execute(
+            "SELECT COUNT(*) AS total FROM evaluations"
+        ).fetchone()
+        breakers = conn.execute(
+            "SELECT COUNT(*) AS total FROM evaluation_breakers"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert int(evaluations["total"]) == 0
+    assert int(breakers["total"]) == 0
+
+
+def test_duplicate_evidence_refs_are_deduped(db):
+    response = _draft(evidence_refs=["E1", "E1", "E2"])
+
+    assert response.evaluation.state == "draft"
+    assert response.evaluation.evidence_refs == ["E1", "E2"]
+
+
 def test_confirm_rejects_other_teacher_and_non_draft(db):
     response = _draft()
     evaluation_id = response.evaluation.evaluation_id
