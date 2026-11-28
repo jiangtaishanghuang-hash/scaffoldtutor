@@ -4,14 +4,15 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
-from evaluations import breaker, evidence, store
+from evaluations import breaker, evidence, rules, store
 from evaluations.enums import (
+    DegradeReason,
     EvaluationErrorCode,
     EvaluationSource,
     EvaluationState,
 )
 from evaluations.errors import EvaluationError
-from evaluations.models import EvaluationDraftOutcome, EvaluationRow
+from evaluations.models import BreakerRow, EvaluationDraftOutcome, EvaluationRow
 from scheduler.enums import TurnEvent
 from scheduler.events import append_event_in_txn
 
@@ -73,6 +74,49 @@ def _default_feedback(done: int, total: int, pending: str | None) -> str:
     return f"下一步建议：完成「{pending}」并提交可核对的证据。"
 
 
+def _degraded(
+    conn: sqlite3.Connection,
+    *,
+    turn_id: str,
+    teacher_id: str,
+    reason: DegradeReason,
+    breaker_row: BreakerRow | None,
+    refs: list[str] | None,
+    invalid_refs: list[str] | None = None,
+) -> EvaluationDraftOutcome:
+    """落一条降级草稿：评分留空、原因必填、不碰熔断计数器。
+
+    规格 5.2.1.3：规则自己也没结论时，仍要落草稿（材料不足/待人工）。
+    规格 5.2.1.4：写入失败由调用方回滚并返回 503，计数不受影响。
+    """
+    rule = rules.rule_draft(conn, turn_id)
+    effective_reason = reason
+    if rule.material_insufficient and reason is not DegradeReason.EVIDENCE_INVALID:
+        effective_reason = DegradeReason.MATERIAL_INSUFFICIENT
+    row = store.insert_evaluation(
+        conn,
+        evaluation_id=str(uuid.uuid4()),
+        turn_id=turn_id,
+        state=EvaluationState.DRAFT,
+        source=EvaluationSource.AI,
+        score=None,
+        comment=rule.comment,
+        feedback=rule.feedback,
+        evidence_refs=list(refs or []),
+        invalidated_reason=None,
+        created_by=teacher_id,
+        created_at=_utc_now(),
+        degraded=True,
+        degrade_reason=str(effective_reason),
+        evidence_hit_rate=None,
+    )
+    return EvaluationDraftOutcome(
+        evaluation=row,
+        breaker=breaker_row,
+        invalid_refs=list(invalid_refs or []),
+    )
+
+
 def generate_draft(
     conn: sqlite3.Connection,
     *,
@@ -84,18 +128,39 @@ def generate_draft(
     comment: str | None = None,
     feedback: str | None = None,
 ) -> EvaluationDraftOutcome:
-    """生成一份 AI 草稿；坏引用会让整份草稿作废并触发熔断。
+    """生成一份草稿；三条路径见规格 5.2 / 5.3。
+
+    - 熔断 OPEN 或状态不可读 → 降级草稿（规则预批改、评分留空），不碰计数器；
+    - 引用被伪造 → 先落 invalidated 审计记录 + 开断，再给降级草稿（批改不停止）；
+    - 否则 → 正式草稿。
 
     调用方负责事务（BEGIN IMMEDIATE / COMMIT），本函数不做提交，
     保证"草稿落库 + 事件落库 + 熔断计数"三者原子。
     """
     _scoped_turn(conn, turn_id, class_id)
 
-    current = breaker.refresh(conn, class_id)
-    if current.state is not None and str(current.state) == "OPEN":
-        raise EvaluationError(
-            EvaluationErrorCode.BREAKER_OPEN,
-            "证据熔断已开启：降级为规则批改 + 人工终审，稍后自动半开试探",
+    try:
+        current: BreakerRow | None = breaker.refresh(conn, class_id)
+        blocked = current is not None and str(current.state) == "OPEN"
+        unreadable = False
+    except sqlite3.Error:
+        # 状态不可读按规格 5.3.10 处理：禁止调用模型，直接走降级。
+        current = None
+        blocked = False
+        unreadable = True
+
+    if blocked or unreadable:
+        return _degraded(
+            conn,
+            turn_id=turn_id,
+            teacher_id=teacher_id,
+            reason=(
+                DegradeReason.BREAKER_UNREADABLE
+                if unreadable
+                else DegradeReason.BREAKER_OPEN
+            ),
+            breaker_row=current,
+            refs=None,
         )
 
     catalog = evidence.build_catalog(conn, turn_id)
@@ -120,10 +185,10 @@ def generate_draft(
         )
     bad = evidence.invalid_refs(catalog, refs)
     now = _utc_now()
-    evaluation_id = str(uuid.uuid4())
 
     if bad:
-        row = store.insert_evaluation(
+        evaluation_id = str(uuid.uuid4())
+        store.insert_evaluation(
             conn,
             evaluation_id=evaluation_id,
             turn_id=turn_id,
@@ -149,8 +214,16 @@ def generate_draft(
             },
         )
         tripped = breaker.record_failure(conn, class_id, hard_forgery=True)
-        return EvaluationDraftOutcome(
-            evaluation=row, breaker=tripped, invalid_refs=bad
+        # 批改不停止：作废的是这一份含假引用的结论，不是这个学生的批改。
+        good_refs = [code for code in refs if code not in bad]
+        return _degraded(
+            conn,
+            turn_id=turn_id,
+            teacher_id=teacher_id,
+            reason=DegradeReason.EVIDENCE_INVALID,
+            breaker_row=tripped,
+            refs=good_refs,
+            invalid_refs=bad,
         )
 
     done, total, pending = _step_progress(conn, turn_id)
@@ -159,7 +232,7 @@ def generate_draft(
     )
     row = store.insert_evaluation(
         conn,
-        evaluation_id=evaluation_id,
+        evaluation_id=str(uuid.uuid4()),
         turn_id=turn_id,
         state=EvaluationState.DRAFT,
         source=EvaluationSource.AI,
@@ -170,6 +243,7 @@ def generate_draft(
         invalidated_reason=None,
         created_by=teacher_id,
         created_at=now,
+        evidence_hit_rate=1.0,
     )
     return EvaluationDraftOutcome(
         evaluation=row, breaker=breaker.record_success(conn, class_id)

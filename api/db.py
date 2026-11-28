@@ -158,6 +158,15 @@ _LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     # schema.sql 的 ux_gates_turn_order 引用 order_no：老库没有这一列时，
     # executescript 会在建索引处整体失败，后面的迁移都跑不到。
     ("gates", (("order_no", "INTEGER NOT NULL DEFAULT 0"),)),
+    # B2 降级草稿：老库没有这三列时，列表/快照的降级标记会直接读不到。
+    (
+        "evaluations",
+        (
+            ("degraded", "INTEGER NOT NULL DEFAULT 0"),
+            ("degrade_reason", "TEXT"),
+            ("evidence_hit_rate", "REAL"),
+        ),
+    ),
 )
 
 

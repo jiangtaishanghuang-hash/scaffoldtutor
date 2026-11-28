@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -44,6 +45,9 @@ def _evaluation_view(row: EvaluationRow) -> EvaluationView:
         feedback=row.feedback,
         evidence_refs=list(row.evidence_refs),
         invalidated_reason=row.invalidated_reason,
+        degraded=row.degraded,
+        degrade_reason=row.degrade_reason,
+        evidence_hit_rate=row.evidence_hit_rate,
         created_at=row.created_at,
         updated_at=row.updated_at,
         confirmed_at=row.confirmed_at,
@@ -58,6 +62,22 @@ def _breaker_view(row: BreakerRow) -> BreakerView:
         success_count=row.success_count,
         opened_at=row.opened_at,
         updated_at=row.updated_at,
+    )
+
+
+def _unknown_breaker_view(scope_id: str) -> BreakerView:
+    """熔断状态读不出来时如实说"未知"，不假装 CLOSED。
+
+    规格 5.4：徽标四语义里"未知"必须可见，否则运营会以为批改正常。
+    """
+    now = datetime.now(timezone.utc).isoformat()
+    return BreakerView(
+        scope_id=scope_id,
+        state="UNKNOWN",
+        failure_count=0,
+        success_count=0,
+        opened_at=None,
+        updated_at=now,
     )
 
 
@@ -156,7 +176,11 @@ def generate_evaluation_draft(
             raise _api_error(exc) from exc
     return EvaluationDraftResponse(
         evaluation=_evaluation_view(outcome.evaluation),
-        breaker=_breaker_view(outcome.breaker),
+        breaker=(
+            _breaker_view(outcome.breaker)
+            if outcome.breaker is not None
+            else _unknown_breaker_view(body.class_id)
+        ),
         invalid_refs=list(outcome.invalid_refs),
     )
 

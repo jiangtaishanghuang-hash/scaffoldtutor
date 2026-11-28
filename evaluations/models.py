@@ -21,6 +21,19 @@ class EvaluationRow:
     updated_at: str
     confirmed_by: str | None
     confirmed_at: str | None
+    # 降级草稿（B2）：degraded=True 时评分必为 None，degrade_reason 说明成因。
+    degraded: bool = False
+    degrade_reason: str | None = None
+    evidence_hit_rate: float | None = None
+
+
+@dataclass(frozen=True)
+class RuleDraft:
+    """规则预批改的产物：只给可核对的描述，绝不给评分。"""
+
+    comment: str | None
+    feedback: str
+    material_insufficient: bool
 
 
 @dataclass(frozen=True)

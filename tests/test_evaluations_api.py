@@ -12,6 +12,7 @@ from api.routes.evaluations import (
     list_evaluations,
 )
 from api.schemas import EvaluationConfirmRequest, EvaluationDraftRequest
+from evaluations import breaker as breaker_module
 
 CREATED_AT = "2026-01-01T00:00:00+00:00"
 
@@ -126,19 +127,29 @@ def test_draft_uses_evidence_catalog_and_confirm_makes_it_visible(db):
 def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
     response = _draft(evidence_refs=["E1", "E9"])
 
-    assert response.evaluation.state == "invalidated"
+    # 规格 5.2.1.1：含伪造引用的结论必须作废，不能当正式草稿落盘；
+    # 但批改不停止——同一响应里给一份规则降级草稿供教师终审。
+    assert response.evaluation.state == "draft"
+    assert response.evaluation.degraded is True
+    assert response.evaluation.degrade_reason == "evidence_invalid"
+    assert response.evaluation.score is None
+    assert response.evaluation.evidence_refs == ["E1"]
     assert response.invalid_refs == ["E9"]
     assert response.breaker.state == "OPEN"
 
     conn = api_db.get_connection()
     try:
-        row = conn.execute(
+        events = conn.execute(
             "SELECT COUNT(*) AS total FROM events "
             "WHERE type = 'EVALUATION_INVALIDATED'"
         ).fetchone()
+        audit = conn.execute(
+            "SELECT COUNT(*) AS total FROM evaluations WHERE state = 'invalidated'"
+        ).fetchone()
     finally:
         conn.close()
-    assert int(row["total"]) == 1
+    assert int(events["total"]) == 1
+    assert int(audit["total"]) == 1
 
     hidden = list_evaluations(
         class_id=None,
@@ -146,7 +157,9 @@ def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
         limit=50,
         principal=TEACHER,
     )
-    assert hidden.total == 0
+    # 作废的审计记录不进教师视野，降级草稿仍待批改。
+    assert hidden.total == 1
+    assert hidden.items[0].degraded is True
 
     shown = list_evaluations(
         class_id=None,
@@ -154,12 +167,66 @@ def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
         limit=50,
         principal=TEACHER,
     )
-    assert shown.total == 1
+    assert shown.total == 2
 
-    with pytest.raises(ApiError) as tripped:
-        _draft()
-    assert tripped.value.status_code == 503
-    assert tripped.value.code == "BREAKER_OPEN"
+
+def test_breaker_open_produces_degraded_rule_draft(db):
+    _draft(evidence_refs=["E9"])  # 一次硬伪造即 OPEN
+
+    degraded = _draft()
+
+    assert degraded.evaluation.state == "draft"
+    assert degraded.evaluation.degraded is True
+    assert degraded.evaluation.degrade_reason == "breaker_open"
+    assert degraded.evaluation.score is None
+    assert degraded.evaluation.evidence_refs == []
+    assert degraded.breaker.state == "OPEN"
+    # 降级路径不记账：失败计数不应被"批改不停止"的出口再次叠加。
+    assert degraded.breaker.failure_count == 1
+
+    confirm_evaluation(
+        degraded.evaluation.evaluation_id,
+        EvaluationConfirmRequest(score=60, comment="人工终审"),
+        principal=TEACHER,
+    )
+    visible = get_student_evaluation("turn-1", principal=STUDENT)
+    assert visible.score == 60
+
+
+def test_breaker_unreadable_falls_back_to_degraded_draft(db, monkeypatch):
+    """熔断状态读不出来时，如实回 UNKNOWN，并照常给降级草稿。"""
+
+    def _boom(conn, scope_id):
+        raise api_db.sqlite3.Error("breaker table unavailable")
+
+    monkeypatch.setattr(breaker_module, "refresh", _boom)
+
+    outcome = _draft()
+
+    assert outcome.evaluation.degraded is True
+    assert outcome.evaluation.degrade_reason == "breaker_unreadable"
+    assert outcome.evaluation.score is None
+    assert outcome.breaker.state == "UNKNOWN"
+    assert outcome.breaker.scope_id == "c-1"
+
+
+def test_degraded_material_insufficient_draft(db):
+    _draft(evidence_refs=["E9"])
+
+    conn = api_db.get_connection()
+    try:
+        conn.execute("DELETE FROM steps WHERE turn_id = 'turn-1'")
+        conn.commit()
+    finally:
+        conn.close()
+
+    degraded = _draft()
+
+    assert degraded.evaluation.degraded is True
+    assert degraded.evaluation.degrade_reason == "material_insufficient"
+    assert degraded.evaluation.score is None
+    assert degraded.evaluation.comment is None
+    assert "材料不足" in degraded.evaluation.feedback
 
 
 def test_empty_evidence_refs_rejected_and_nothing_persisted(db):

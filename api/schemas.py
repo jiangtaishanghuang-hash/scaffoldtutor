@@ -412,6 +412,17 @@ class EvaluationView(BaseModel):
     feedback: str | None = None
     evidence_refs: list[str] = Field(default_factory=list)
     invalidated_reason: str | None = None
+    degraded: bool = Field(
+        default=False, description="是否为熔断降级草稿（规则预批改，无模型参与）"
+    )
+    degrade_reason: str | None = Field(
+        default=None,
+        description="降级成因：breaker_open / evidence_invalid / "
+        "material_insufficient / breaker_unreadable",
+    )
+    evidence_hit_rate: float | None = Field(
+        default=None, description="证据引用命中率（0~1）；降级草稿为空"
+    )
     created_at: str
     updated_at: str
     confirmed_at: str | None = None

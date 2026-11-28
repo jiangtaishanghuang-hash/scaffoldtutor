@@ -3,7 +3,14 @@ import { codeToMessage } from '@/api/errors'
 import type { HttpResult } from '@/types'
 
 export type EvaluationState = 'draft' | 'confirmed' | 'invalidated'
-export type BreakerState = 'CLOSED' | 'HALF_OPEN' | 'OPEN'
+export type BreakerState = 'CLOSED' | 'HALF_OPEN' | 'OPEN' | 'UNKNOWN'
+
+/** 降级成因：与后端 DegradeReason 枚举一一对应。 */
+export type DegradeReason =
+  | 'breaker_open'
+  | 'evidence_invalid'
+  | 'material_insufficient'
+  | 'breaker_unreadable'
 
 interface EvaluationDto {
   evaluation_id: string
@@ -15,6 +22,9 @@ interface EvaluationDto {
   feedback: string | null
   evidence_refs: string[]
   invalidated_reason: string | null
+  degraded: boolean
+  degrade_reason: string | null
+  evidence_hit_rate: number | null
   created_at: string
   updated_at: string
   confirmed_at: string | null
@@ -81,6 +91,10 @@ export interface EvaluationSummary {
   feedback: string | null
   evidenceRefs: string[]
   invalidatedReason: string | null
+  /** 熔断/证据失败时产出的降级草稿：评分留空，需人工终审。 */
+  degraded: boolean
+  degradeReason: DegradeReason | null
+  evidenceHitRate: number | null
   createdAt: string
   updatedAt: string
   confirmedAt: string | null
@@ -146,6 +160,9 @@ function toEvaluation(dto: EvaluationDto): EvaluationSummary {
     feedback: dto.feedback,
     evidenceRefs: Array.isArray(dto.evidence_refs) ? dto.evidence_refs : [],
     invalidatedReason: dto.invalidated_reason,
+    degraded: dto.degraded === true,
+    degradeReason: dto.degrade_reason as DegradeReason | null,
+    evidenceHitRate: dto.evidence_hit_rate,
     createdAt: dto.created_at,
     updatedAt: dto.updated_at,
     confirmedAt: dto.confirmed_at

@@ -661,9 +661,11 @@ paths:
       responses:
         '201':
           description: >
-            草稿已生成（201，state=draft）；若 evidence_refs 含不存在的编号，返回
-            invalidated 草稿 + invalid_refs，并落 EVALUATION_INVALIDATED 事件、
-            开启该班熔断。
+            草稿已生成（201，state=draft，degraded=false）。若 evidence_refs 含不存在的编号：
+            该份结论作废（落一条 state=invalidated 的审计记录 + EVALUATION_INVALIDATED 事件），
+            同班熔断转 OPEN，同时返回一份 degraded=true 的规则预批改草稿（score 为空，
+            invalid_refs 列出伪造编号）供教师终审。熔断 OPEN 期间不再拒绝，而是直接返回
+            degrade_reason=breaker_open 的降级草稿。
           content:
             application/json:
               schema:
@@ -679,7 +681,7 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
         '503':
-          description: 证据熔断已开启（BREAKER_OPEN）：降级为规则批改 + 人工终审
+          description: 降级草稿也未能落库（存储不可用）；熔断状态与失败计数保持不变
           content:
             application/json:
               schema:
@@ -1866,7 +1868,7 @@ components:
           type: string
         state:
           type: string
-          enum: [CLOSED, HALF_OPEN, OPEN]
+          enum: [CLOSED, HALF_OPEN, OPEN, UNKNOWN]
         failure_count:
           type: integer
         success_count:
@@ -1901,6 +1903,12 @@ components:
             type: string
         invalidated_reason:
           type: [string, 'null']
+        degraded:
+          type: boolean
+        degrade_reason:
+          type: [string, 'null']
+        evidence_hit_rate:
+          type: [number, 'null']
         created_at:
           type: string
         updated_at:

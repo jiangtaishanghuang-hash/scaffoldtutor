@@ -20,6 +20,15 @@ class BreakerState(StrEnum):
     OPEN = "OPEN"
 
 
+class DegradeReason(StrEnum):
+    """降级草稿的成因：降级不是失败，是"批改不停"的出口（规格 5.2）。"""
+
+    BREAKER_OPEN = "breaker_open"
+    EVIDENCE_INVALID = "evidence_invalid"
+    MATERIAL_INSUFFICIENT = "material_insufficient"
+    BREAKER_UNREADABLE = "breaker_unreadable"
+
+
 class EvaluationErrorCode(StrEnum):
     TURN_ABSENT = "TURN_ABSENT"
     EVALUATION_NOT_FOUND = "EVALUATION_NOT_FOUND"

@@ -57,6 +57,17 @@ const stateLabel: Record<string, string> = {
   invalidated: '已熔断作废'
 }
 
+const degradeReasonLabel: Record<string, string> = {
+  breaker_open: '熔断开启：改走规则预批改',
+  evidence_invalid: '证据引用被伪造：本份结论已作废，改走规则预批改',
+  material_insufficient: '材料不足：该回合还没有执行图',
+  breaker_unreadable: '熔断状态不可读：按降级处理'
+}
+
+function degradeReasonText(reason: string | null): string {
+  return (reason && degradeReasonLabel[reason]) || '降级草稿'
+}
+
 async function loadTurns(): Promise<void> {
   const result = await fetchTeacherTurns()
   turns.value = result.ok ? result.data ?? [] : []
@@ -264,12 +275,21 @@ onMounted(() => {
           <li v-for="item in drafts" :key="item.evaluationId" class="evaluations__card">
             <div class="evaluations__card-head">
               <span class="evaluations__badge">{{ stateLabel[item.state] }}</span>
+              <span
+                v-if="item.degraded"
+                class="evaluations__badge evaluations__badge--degraded"
+              >
+                降级
+              </span>
               <span class="evaluations__who">{{ metaLine(item.turnId) }}</span>
               <span class="evaluations__refs">
-                证据：{{ item.evidenceRefs.join('、') }}
+                证据：{{ item.evidenceRefs.join('、') || '无（待人工补充）' }}
               </span>
             </div>
-            <p class="evaluations__text">{{ item.comment }}</p>
+            <p v-if="item.degraded" class="evaluations__degraded">
+              {{ degradeReasonText(item.degradeReason) }}；评分留空，请对照证据人工终审。
+            </p>
+            <p class="evaluations__text">{{ item.comment || '（规则预批改未调用模型）' }}</p>
             <p class="evaluations__hint">{{ item.feedback }}</p>
             <div class="evaluations__form">
               <label class="evaluations__field">
@@ -457,6 +477,16 @@ onMounted(() => {
 .evaluations__badge--ok {
   color: #07c160;
   background: #e8f8ef;
+}
+.evaluations__badge--degraded {
+  color: #ed6a0c;
+  background: #fff7e8;
+}
+.evaluations__degraded {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ed6a0c;
 }
 .evaluations__score {
   font-size: 13px;

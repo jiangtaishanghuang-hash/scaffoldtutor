@@ -9,7 +9,7 @@ from evaluations.models import EvaluationRow
 _COLUMNS = (
     "evaluation_id, turn_id, state, source, score, comment, feedback, "
     "evidence_refs, invalidated_reason, created_by, created_at, updated_at, "
-    "confirmed_by, confirmed_at"
+    "confirmed_by, confirmed_at, degraded, degrade_reason, evidence_hit_rate"
 )
 
 
@@ -41,6 +41,13 @@ def _to_row(row: sqlite3.Row) -> EvaluationRow:
         confirmed_at=None
         if row["confirmed_at"] is None
         else str(row["confirmed_at"]),
+        degraded=bool(row["degraded"]),
+        degrade_reason=None
+        if row["degrade_reason"] is None
+        else str(row["degrade_reason"]),
+        evidence_hit_rate=None
+        if row["evidence_hit_rate"] is None
+        else float(row["evidence_hit_rate"]),
     )
 
 
@@ -60,13 +67,16 @@ def insert_evaluation(
     created_at: str,
     confirmed_by: str | None = None,
     confirmed_at: str | None = None,
+    degraded: bool = False,
+    degrade_reason: str | None = None,
+    evidence_hit_rate: float | None = None,
 ) -> EvaluationRow:
     conn.execute(
         "INSERT INTO evaluations ("
         "evaluation_id, turn_id, state, source, score, comment, feedback, "
         "evidence_refs, invalidated_reason, created_by, created_at, updated_at, "
-        "confirmed_by, confirmed_at"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "confirmed_by, confirmed_at, degraded, degrade_reason, evidence_hit_rate"
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             evaluation_id,
             turn_id,
@@ -82,6 +92,9 @@ def insert_evaluation(
             created_at,
             confirmed_by,
             confirmed_at,
+            1 if degraded else 0,
+            degrade_reason,
+            evidence_hit_rate,
         ),
     )
     row = get_evaluation(conn, evaluation_id)
@@ -107,7 +120,8 @@ def get_for_teacher(
         "SELECT e.evaluation_id, e.turn_id, e.state, e.source, e.score, "
         "e.comment, e.feedback, e.evidence_refs, e.invalidated_reason, "
         "e.created_by, e.created_at, e.updated_at, e.confirmed_by, "
-        "e.confirmed_at FROM evaluations e "
+        "e.confirmed_at, e.degraded, e.degrade_reason, e.evidence_hit_rate "
+        "FROM evaluations e "
         "JOIN turns t ON t.turn_id = e.turn_id "
         "JOIN accounts a ON a.user_id = t.student_id "
         "JOIN classes c ON c.class_id = a.class_id "
@@ -137,7 +151,8 @@ def list_for_teacher(
         "SELECT e.evaluation_id, e.turn_id, e.state, e.source, e.score, "
         "e.comment, e.feedback, e.evidence_refs, e.invalidated_reason, "
         "e.created_by, e.created_at, e.updated_at, e.confirmed_by, "
-        "e.confirmed_at FROM evaluations e "
+        "e.confirmed_at, e.degraded, e.degrade_reason, e.evidence_hit_rate "
+        "FROM evaluations e "
         "JOIN turns t ON t.turn_id = e.turn_id "
         "JOIN accounts a ON a.user_id = t.student_id "
         "JOIN classes c ON c.class_id = a.class_id "
@@ -156,7 +171,8 @@ def get_visible_for_student(
         "SELECT e.evaluation_id, e.turn_id, e.state, e.source, e.score, "
         "e.comment, e.feedback, e.evidence_refs, e.invalidated_reason, "
         "e.created_by, e.created_at, e.updated_at, e.confirmed_by, "
-        "e.confirmed_at FROM evaluations e "
+        "e.confirmed_at, e.degraded, e.degrade_reason, e.evidence_hit_rate "
+        "FROM evaluations e "
         "JOIN turns t ON t.turn_id = e.turn_id "
         "WHERE e.turn_id = ? AND t.student_id = ? AND e.state = 'confirmed' "
         "ORDER BY e.confirmed_at DESC LIMIT 1",

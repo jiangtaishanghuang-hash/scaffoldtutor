@@ -208,6 +208,11 @@ CREATE TABLE IF NOT EXISTS evaluations (
   feedback           TEXT,
   evidence_refs      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_refs)),
   invalidated_reason TEXT,
+  -- 降级草稿（B2）：熔断 OPEN / 证据类失败时走规则预批改，不调模型、评分留空。
+  degraded           INTEGER NOT NULL DEFAULT 0 CHECK (degraded IN (0, 1)),
+  degrade_reason     TEXT,
+  evidence_hit_rate  REAL CHECK (evidence_hit_rate IS NULL
+                                 OR (evidence_hit_rate >= 0 AND evidence_hit_rate <= 1)),
   created_by         TEXT NOT NULL CHECK (length(trim(created_by)) > 0),
   created_at         TEXT NOT NULL,
   updated_at         TEXT NOT NULL,
@@ -216,7 +221,10 @@ CREATE TABLE IF NOT EXISTS evaluations (
   CHECK (state <> 'confirmed'
          OR (score IS NOT NULL AND confirmed_at IS NOT NULL
              AND confirmed_by IS NOT NULL)),
-  CHECK (state <> 'invalidated' OR invalidated_reason IS NOT NULL)
+  CHECK (state <> 'invalidated' OR invalidated_reason IS NOT NULL),
+  -- 降级草稿必须带原因；草稿态不允许带评分，终审后可由教师填分。
+  CHECK (degraded = 0 OR degrade_reason IS NOT NULL),
+  CHECK (degraded = 0 OR state <> 'draft' OR score IS NULL)
 );
 
 CREATE INDEX IF NOT EXISTS idx_evaluations_turn_state
