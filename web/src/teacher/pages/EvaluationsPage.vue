@@ -24,6 +24,7 @@ const breaker = ref<BreakerSnapshot | null>(null)
 const busy = ref('')
 const draftScores = ref<Record<string, string>>({})
 const draftComments = ref<Record<string, string>>({})
+const draftFeedback = ref<Record<string, string>>({})
 
 const drafts = computed(() =>
   evaluations.value.filter((item) => item.state === 'draft')
@@ -117,9 +118,11 @@ async function onConfirm(item: EvaluationSummary): Promise<void> {
   }
   busy.value = item.evaluationId
   const comment = draftComments.value[item.evaluationId]
+  const feedback = draftFeedback.value[item.evaluationId]
   const result = await confirmEvaluation(item.evaluationId, {
     score: Math.round(score),
-    comment: comment ? comment : undefined
+    comment: comment ? comment : undefined,
+    feedback: feedback ? feedback : undefined
   })
   busy.value = ''
   if (!result.ok) {
@@ -128,6 +131,45 @@ async function onConfirm(item: EvaluationSummary): Promise<void> {
   }
   showToast('已确认，学生现在可见')
   await loadEvaluations()
+}
+
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`
+}
+
+/** 工时/批改导出：只落库字段，不在前端编造工时。 */
+function onExport(): void {
+  if (evaluations.value.length === 0) {
+    showToast('当前没有可导出的记录')
+    return
+  }
+  const header = ['回合ID', '状态', '分数', '评语', '反馈', '证据编号', '确认时间']
+  const rows = evaluations.value.map((item) => [
+    item.turnId,
+    stateLabel[item.state] ?? item.state,
+    item.score === null ? '' : String(item.score),
+    item.comment ?? '',
+    item.feedback ?? '',
+    item.evidenceRefs.join(' '),
+    item.confirmedAt ?? ''
+  ])
+  const content = [header, ...rows]
+    .map((row) => row.map((cell) => csvCell(cell)).join(','))
+    .join('\r\n')
+  // BOM 让 Excel 正确识别中文。
+  const blob = new Blob([`\ufeff${content}`], {
+    type: 'text/csv;charset=utf-8'
+  })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  const stamp = new Date().toISOString().slice(0, 10)
+  link.download = `评价记录-${classId.value || '全部'}-${stamp}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  showToast('已导出本班批改记录')
 }
 
 function onClassChange(): void {
@@ -157,6 +199,7 @@ onMounted(() => {
         <van-button size="small" :loading="status === 'loading'" @click="load">
           刷新
         </van-button>
+        <van-button size="small" @click="onExport">导出记录</van-button>
       </div>
     </header>
 
@@ -231,6 +274,14 @@ onMounted(() => {
                   placeholder="可选"
                 />
               </label>
+              <label class="evaluations__field evaluations__field--grow">
+                反馈
+                <input
+                  v-model="draftFeedback[item.evaluationId]"
+                  class="evaluations__input"
+                  placeholder="可选：下一步建议"
+                />
+              </label>
               <van-button
                 size="small"
                 type="primary"
@@ -254,6 +305,7 @@ onMounted(() => {
               <span class="evaluations__score">{{ item.score }} 分</span>
             </div>
             <p class="evaluations__text">{{ item.comment }}</p>
+            <p v-if="item.feedback" class="evaluations__hint">{{ item.feedback }}</p>
           </li>
         </ul>
       </section>

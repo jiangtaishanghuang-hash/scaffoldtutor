@@ -222,6 +222,26 @@ export async function fetchEvaluation(
   return { ok: true, status: result.status, data: toEvaluation(result.data) }
 }
 
+/** 学生端：只返回已确认的评价；未确认或不存在一律 null（不区分，防枚举）。 */
+export async function fetchStudentEvaluation(
+  turnId: string
+): Promise<HttpResult<EvaluationSummary | null>> {
+  const result = await request<EvaluationDto>({
+    method: 'GET',
+    path: `/api/turns/${encodeURIComponent(turnId)}/evaluation`
+  })
+  if (!result.ok) {
+    if (result.status === 404) {
+      return { ok: true, status: result.status, data: null }
+    }
+    return { ok: false, status: result.status, error: result.error }
+  }
+  if (!result.data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return { ok: true, status: result.status, data: toEvaluation(result.data) }
+}
+
 export async function generateEvaluationDraft(
   turnId: string,
   input: { classId: string; evidenceRefs?: string[] }

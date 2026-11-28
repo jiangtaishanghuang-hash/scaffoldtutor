@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiClient } from '@/api/client'
+import { fetchStudentEvaluation, type EvaluationSummary } from '@/api/evaluations'
+import HintLadder from '@/student/components/HintLadder.vue'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
@@ -9,6 +11,7 @@ const route = useRoute()
 const chunks = ref<string[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
+const evaluation = ref<EvaluationSummary | null>(null)
 
 let controller: AbortController | undefined
 let active = true
@@ -20,6 +23,18 @@ const pending = new Map<number, string>()
 function currentTurnId(): string {
   const raw = route.params.turnId
   return Array.isArray(raw) ? (raw[0] ?? '') : raw
+}
+
+const turnId = computed(() => currentTurnId())
+
+async function loadEvaluation(): Promise<void> {
+  if (turnId.value === '') {
+    return
+  }
+  const result = await fetchStudentEvaluation(turnId.value)
+  if (result.ok) {
+    evaluation.value = result.data ?? null
+  }
 }
 
 function flush(): void {
@@ -63,15 +78,16 @@ function onError(error: NormalizedError): void {
 }
 
 onMounted(() => {
-  const turnId = currentTurnId()
-  if (turnId === '') {
+  const id = currentTurnId()
+  if (id === '') {
     loading.value = false
     errorMessage.value = '未找到相关记录'
     return
   }
   controller = new AbortController()
+  void loadEvaluation()
   void apiClient.streamTurn(
-    turnId,
+    id,
     { onChunk, onDone, onError },
     controller.signal
   )
@@ -93,6 +109,24 @@ onBeforeUnmount(() => {
         {{ text }}
       </p>
       <p v-if="errorMessage" class="page__error">{{ errorMessage }}</p>
+
+      <section v-if="evaluation" class="page__eval">
+        <div class="page__eval-head">
+          <h3 class="page__eval-title">教师评价</h3>
+          <span class="page__eval-score">{{ evaluation.score }} 分</span>
+        </div>
+        <p v-if="evaluation.comment" class="page__eval-text">
+          {{ evaluation.comment }}
+        </p>
+        <p v-if="evaluation.feedback" class="page__eval-text page__eval-text--weak">
+          {{ evaluation.feedback }}
+        </p>
+        <p class="page__eval-refs">
+          依据：{{ evaluation.evidenceRefs.join('、') || '无' }}
+        </p>
+      </section>
+
+      <HintLadder v-if="turnId !== ''" :turn-id="turnId" />
     </div>
   </section>
 </template>
@@ -129,5 +163,40 @@ onBeforeUnmount(() => {
   color: #ee0a24;
   background: #fff1f0;
   border-radius: 6px;
+}
+.page__eval {
+  padding: 14px;
+  border: 1px solid #ebedf0;
+  border-radius: 12px;
+  background: #fff;
+}
+.page__eval-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.page__eval-title {
+  margin: 0;
+  font-size: 16px;
+  color: #323233;
+}
+.page__eval-score {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1989fa;
+}
+.page__eval-text {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #323233;
+}
+.page__eval-text--weak {
+  color: #646566;
+}
+.page__eval-refs {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #969799;
 }
 </style>
