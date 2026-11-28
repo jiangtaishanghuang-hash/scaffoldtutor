@@ -37,6 +37,20 @@ const invalidatedCount = computed(
 )
 const breakerOpen = computed(() => breaker.value?.state === 'OPEN')
 
+const turnMeta = computed(() => {
+  const map: Record<string, TeacherTurn> = {}
+  for (const turn of turns.value) {
+    map[turn.turnId] = turn
+  }
+  return map
+})
+
+/** 批改时得一眼看出批的是谁的哪份作品，否则"一屏批改"名不副实。 */
+function metaLine(turnId: string): string {
+  const meta = turnMeta.value[turnId]
+  return meta ? `${meta.studentName} · ${meta.topic}` : turnId
+}
+
 const stateLabel: Record<string, string> = {
   draft: 'AI 草稿',
   confirmed: '已确认',
@@ -250,6 +264,7 @@ onMounted(() => {
           <li v-for="item in drafts" :key="item.evaluationId" class="evaluations__card">
             <div class="evaluations__card-head">
               <span class="evaluations__badge">{{ stateLabel[item.state] }}</span>
+              <span class="evaluations__who">{{ metaLine(item.turnId) }}</span>
               <span class="evaluations__refs">
                 证据：{{ item.evidenceRefs.join('、') }}
               </span>
@@ -302,6 +317,7 @@ onMounted(() => {
           <li v-for="item in confirmed" :key="item.evaluationId" class="evaluations__card">
             <div class="evaluations__card-head">
               <span class="evaluations__badge evaluations__badge--ok">已确认</span>
+              <span class="evaluations__who">{{ metaLine(item.turnId) }}</span>
               <span class="evaluations__score">{{ item.score }} 分</span>
             </div>
             <p class="evaluations__text">{{ item.comment }}</p>
@@ -450,6 +466,14 @@ onMounted(() => {
 .evaluations__refs {
   font-size: 12px;
   color: #646566;
+}
+.evaluations__who {
+  flex: 1;
+  overflow: hidden;
+  font-size: 12px;
+  color: #323233;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .evaluations__text {
   margin: 0;
