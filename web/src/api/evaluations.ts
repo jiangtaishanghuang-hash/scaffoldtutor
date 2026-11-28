@@ -25,6 +25,7 @@ interface EvaluationDto {
   degraded: boolean
   degrade_reason: string | null
   evidence_hit_rate: number | null
+  ai_score: number | null
   created_at: string
   updated_at: string
   confirmed_at: string | null
@@ -95,6 +96,8 @@ export interface EvaluationSummary {
   degraded: boolean
   degradeReason: DegradeReason | null
   evidenceHitRate: number | null
+  /** AI 起草时的分数快照；与终审分对比即"批改差异率"的原始数据。 */
+  aiScore: number | null
   createdAt: string
   updatedAt: string
   confirmedAt: string | null
@@ -163,6 +166,7 @@ function toEvaluation(dto: EvaluationDto): EvaluationSummary {
     degraded: dto.degraded === true,
     degradeReason: dto.degrade_reason as DegradeReason | null,
     evidenceHitRate: dto.evidence_hit_rate,
+    aiScore: dto.ai_score,
     createdAt: dto.created_at,
     updatedAt: dto.updated_at,
     confirmedAt: dto.confirmed_at

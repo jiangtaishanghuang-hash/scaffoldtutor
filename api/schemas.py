@@ -423,6 +423,9 @@ class EvaluationView(BaseModel):
     evidence_hit_rate: float | None = Field(
         default=None, description="证据引用命中率（0~1）；降级草稿为空"
     )
+    ai_score: int | None = Field(
+        default=None, description="AI 起草时的分数快照（用于批改差异率统计）"
+    )
     created_at: str
     updated_at: str
     confirmed_at: str | None = None

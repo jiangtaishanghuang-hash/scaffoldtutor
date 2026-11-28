@@ -1909,6 +1909,8 @@ components:
           type: [string, 'null']
         evidence_hit_rate:
           type: [number, 'null']
+        ai_score:
+          type: [integer, 'null']
         created_at:
           type: string
         updated_at:

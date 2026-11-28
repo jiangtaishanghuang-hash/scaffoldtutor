@@ -118,9 +118,12 @@ def test_draft_uses_evidence_catalog_and_confirm_makes_it_visible(db):
     )
     assert confirmed.state == "confirmed"
     assert confirmed.score == 90
+    # B4：终审只改 score，AI 起草分留在 ai_score 里，差异因此可复算。
+    assert confirmed.ai_score == 33
 
     visible = get_student_evaluation("turn-1", principal=STUDENT)
     assert visible.score == 90
+    assert visible.ai_score == 33
     assert visible.comment == "结构清晰"
 
 

@@ -165,6 +165,8 @@ _LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("degraded", "INTEGER NOT NULL DEFAULT 0"),
             ("degrade_reason", "TEXT"),
             ("evidence_hit_rate", "REAL"),
+            # B4 批改差异率：AI 起草分快照，老库补列后历史行为 NULL。
+            ("ai_score", "INTEGER"),
         ),
     ),
 )

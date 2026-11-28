@@ -68,6 +68,15 @@ function degradeReasonText(reason: string | null): string {
   return (reason && degradeReasonLabel[reason]) || '降级草稿'
 }
 
+/** B4：教师终审与 AI 起草分的差距，让"AI 准不准"变成看得见的数字。 */
+function diffLine(item: EvaluationSummary): string {
+  if (item.aiScore === null || item.score === null) return ''
+  const delta = item.score - item.aiScore
+  const size = Math.abs(delta)
+  if (size === 0) return `AI 草稿 ${item.aiScore} 分，终审未改分`
+  return `AI 草稿 ${item.aiScore} 分 → 终审 ${item.score} 分（${delta > 0 ? '上调' : '下调'} ${size}）`
+}
+
 async function loadTurns(): Promise<void> {
   const result = await fetchTeacherTurns()
   turns.value = result.ok ? result.data ?? [] : []
@@ -340,6 +349,7 @@ onMounted(() => {
               <span class="evaluations__who">{{ metaLine(item.turnId) }}</span>
               <span class="evaluations__score">{{ item.score }} 分</span>
             </div>
+            <p v-if="diffLine(item)" class="evaluations__diff">{{ diffLine(item) }}</p>
             <p class="evaluations__text">{{ item.comment }}</p>
             <p v-if="item.feedback" class="evaluations__hint">{{ item.feedback }}</p>
           </li>
@@ -487,6 +497,11 @@ onMounted(() => {
   font-size: 12px;
   line-height: 1.5;
   color: #ed6a0c;
+}
+.evaluations__diff {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #646566;
 }
 .evaluations__score {
   font-size: 13px;

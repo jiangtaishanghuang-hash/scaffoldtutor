@@ -244,6 +244,8 @@ def generate_draft(
         created_by=teacher_id,
         created_at=now,
         evidence_hit_rate=1.0,
+        # B4：把 AI 起草分固化下来；终审覆盖 score 但不覆盖它，差异率才可复算。
+        ai_score=draft_score,
     )
     return EvaluationDraftOutcome(
         evaluation=row, breaker=breaker.record_success(conn, class_id)

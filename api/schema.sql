@@ -208,6 +208,9 @@ CREATE TABLE IF NOT EXISTS evaluations (
   feedback           TEXT,
   evidence_refs      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_refs)),
   invalidated_reason TEXT,
+  -- B4 批改差异率：AI 起草时的分数快照，终审不再覆盖它，差异因此可复算。
+  ai_score           INTEGER CHECK (ai_score IS NULL
+                                    OR (ai_score BETWEEN 0 AND 100)),
   -- 降级草稿（B2）：熔断 OPEN / 证据类失败时走规则预批改，不调模型、评分留空。
   degraded           INTEGER NOT NULL DEFAULT 0 CHECK (degraded IN (0, 1)),
   degrade_reason     TEXT,

@@ -48,6 +48,7 @@ def _evaluation_view(row: EvaluationRow) -> EvaluationView:
         degraded=row.degraded,
         degrade_reason=row.degrade_reason,
         evidence_hit_rate=row.evidence_hit_rate,
+        ai_score=row.ai_score,
         created_at=row.created_at,
         updated_at=row.updated_at,
         confirmed_at=row.confirmed_at,

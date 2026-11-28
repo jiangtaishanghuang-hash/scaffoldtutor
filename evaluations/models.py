@@ -25,6 +25,8 @@ class EvaluationRow:
     degraded: bool = False
     degrade_reason: str | None = None
     evidence_hit_rate: float | None = None
+    # B4 批改差异率：AI 起草时的分数快照（终审不覆盖），降级草稿为 None。
+    ai_score: int | None = None
 
 
 @dataclass(frozen=True)
