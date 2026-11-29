@@ -40,6 +40,7 @@ if str(ROOT) not in sys.path:
 DEFAULT_STATS = ROOT / "logs" / "lightweight_stats.jsonl"
 DEMO_DB = ROOT / ".pytmp" / "metrics_demo.db"
 DEMO_STATS = ROOT / ".pytmp" / "lightweight_stats.jsonl"
+DEMO_SCATTER = ROOT / ".pytmp" / "eval_diff_scatter.svg"
 HIT_TOLERANCE = 10  # |终审 - 起草| ≤ 10 分记为"AI 批改命中"
 TRIM_BUDGETS = (400, 800, 1200)
 
@@ -52,6 +53,7 @@ class EvalMetrics:
     hit_rate: float | None = None
     by_class: dict[str, list[int]] = field(default_factory=dict)
     by_node: dict[str, list[int]] = field(default_factory=dict)
+    pairs: list[tuple[int, int]] = field(default_factory=list)
     missing: int = 0
 
 
@@ -121,6 +123,7 @@ def eval_metrics(db_path: str) -> EvalMetrics:
                 continue
             diff = int(row["score"]) - int(row["ai_score"])
             diffs.append(diff)
+            metrics.pairs.append((int(row["ai_score"]), int(row["score"])))
             class_key = str(row["class_id"] or "未分班")
             metrics.by_class.setdefault(class_key, []).append(diff)
             refs = json.loads(row["evidence_refs"] or "[]")
@@ -223,14 +226,17 @@ def demo_seed(db_path: Path) -> None:
     try:
         student_id = "usr-s11"
         teacher_id = "usr-t1"
-        # 3 个回合 × 3 个知识点，完成度不同（AI 起草分 = 完成步数 / 总步数）：
-        # 1/3 → 33 分、2/3 → 67 分、1/3 → 33 分；终审 32 / 60 / 75。
-        # 于是差异为 -1 / -7 / +42，命中 2/3，能同时看到"贴近"和"偏离"两种样本。
-        script = (
-            ("turn-b4-1", 1, 32),
-            ("turn-b4-2", 2, 60),
-            ("turn-b4-3", 1, 75),
-        )
+        # 24 份样本：完成度 1/3 与 2/3 轮转（AI 起草分 33 / 67），终审分按固定偏移叠加。
+        # 偏移覆盖贴近（0 / -4 / +6 / +3）与明显偏离（-12 / +18 / -22 / -30），
+        # 不是三个手挑的点，而是能看出分布的 24 份。
+        offsets = (0, -4, 6, -12, 18, -22, 3, -30)
+        done_cycle = (1, 2, 2)
+        script: list[tuple[str, int, int]] = []
+        for index in range(24):
+            done_count = done_cycle[index % len(done_cycle)]
+            ai_score = round(done_count * 100 / 3)
+            final_score = max(0, min(100, ai_score + offsets[index % len(offsets)]))
+            script.append((f"turn-b4-{index + 1}", done_count, final_score))
         for turn_id, done_count, final_score in script:
             with conn:
                 conn.execute(
@@ -370,8 +376,74 @@ def _print_eval(metrics: EvalMetrics, db_path: str) -> bool:
     for node_ref, diffs in sorted(metrics.by_node.items()):
         mean = round(sum(abs(item) for item in diffs) / len(diffs), 2)
         print(f"  知识点 {node_ref}: n={len(diffs)} 平均绝对差异 {mean} 分")
+    buckets: Counter = Counter()
+    for ai_score, score in metrics.pairs:
+        gap = abs(score - ai_score)
+        label = ">20" if gap > 20 else ("11-20" if gap > 10 else ("6-10" if gap > 5 else "0-5"))
+        buckets[label] += 1
+    print(
+        "  差异分布："
+        + "，".join(
+            f"{label}={buckets.get(label, 0)}"
+            for label in ("0-5", "6-10", "11-20", ">20")
+        )
+    )
+    print("  说明：样本由离线脚本走真实 draft→confirm 流程生成，不是生产数据。")
     print(f"  [复算] python scripts/metrics_report.py --section eval --db {db_path}")
     return True
+
+
+def write_scatter(metrics: EvalMetrics, path: Path) -> Path | None:
+    """把 (AI 起草分, 终审分) 画成无依赖 SVG 散点图；对角线即"完全一致"。"""
+    if not metrics.pairs:
+        return None
+    width, height, pad = 460, 340, 48
+    plot_w = width - 2 * pad
+    plot_h = height - 2 * pad
+
+    def px(score: int) -> float:
+        return pad + plot_w * score / 100
+
+    def py(score: int) -> float:
+        return pad + plot_h * (100 - score) / 100
+
+    lines = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" font-family="sans-serif" font-size="12">',
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+    ]
+    for tick in (0, 25, 50, 75, 100):
+        lines.append(
+            f'<line x1="{px(tick):.1f}" y1="{py(0):.1f}" x2="{px(tick):.1f}" '
+            f'y2="{py(100):.1f}" stroke="#eeeeee"/>'
+        )
+        lines.append(
+            f'<line x1="{px(0):.1f}" y1="{py(tick):.1f}" x2="{px(100):.1f}" '
+            f'y2="{py(tick):.1f}" stroke="#eeeeee"/>'
+        )
+        lines.append(
+            f'<text x="{px(tick):.1f}" y="{py(0) + 16:.1f}" text-anchor="middle" '
+            f'fill="#888888">{tick}</text>'
+        )
+    lines.append(
+        f'<line x1="{px(0):.1f}" y1="{py(0):.1f}" x2="{px(100):.1f}" '
+        f'y2="{py(100):.1f}" stroke="#bbbbbb" stroke-dasharray="4 4"/>'
+    )
+    for ai_score, score in metrics.pairs:
+        gap = abs(score - ai_score)
+        color = "#2e7d32" if gap <= HIT_TOLERANCE else "#c62828"
+        lines.append(
+            f'<circle cx="{px(ai_score):.1f}" cy="{py(score):.1f}" r="4" '
+            f'fill="{color}" fill-opacity="0.75"/>'
+        )
+    lines.append(
+        f'<text x="{width / 2:.1f}" y="{height - 12}" text-anchor="middle" '
+        f'fill="#555555">AI 起草分（横轴）/ 教师终审分（纵轴），共 {metrics.sample} 份，离线演练</text>'
+    )
+    lines.append("</svg>")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
 
 
 def _print_cost(metrics: CostMetrics, stats_path: Path) -> bool:
@@ -425,7 +497,11 @@ def main(argv: list[str] | None = None) -> int:
             args.stats = str(DEMO_STATS)
         produced = []
         if args.section in ("eval", "all"):
-            produced.append(_print_eval(eval_metrics(args.db), args.db))
+            eval_metrics_data = eval_metrics(args.db)
+            produced.append(_print_eval(eval_metrics_data, args.db))
+            scatter = write_scatter(eval_metrics_data, DEMO_SCATTER)
+            if scatter is not None:
+                print(f"  散点图：{scatter}")
             print()
         if args.section in ("cost", "all"):
             metrics, problems = _read_stats(Path(args.stats))

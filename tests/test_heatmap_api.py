@@ -43,6 +43,7 @@ def _seed(
     turns: list[tuple[str, str]],
     steps: list[tuple[str, str, str, str, int]],
     hints: list[tuple[str, int]],
+    events: list[tuple[str, str, str, dict, str]] | None = None,
 ) -> None:
     conn = api_db.get_connection()
     try:
@@ -90,6 +91,21 @@ def _seed(
                         CREATED_AT,
                     ),
                 )
+            for offset, (event_id, turn_id, kind, payload, created_at) in enumerate(
+                events or [], start=len(hints) + 1
+            ):
+                conn.execute(
+                    "INSERT INTO events (event_id, turn_id, type, payload, seq, "
+                    "created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        event_id,
+                        turn_id,
+                        kind,
+                        json.dumps(payload),
+                        offset,
+                        created_at,
+                    ),
+                )
     finally:
         conn.close()
 
@@ -122,7 +138,81 @@ def test_heatmap_aggregates_per_node(db):
     hard = by_ref["n-2"]
     assert (hard.student_count, hard.started_count, hard.done_count) == (2, 2, 1)
     assert hard.hint_count == 1
-    assert hard.heat == 50
+    # 口径：（提示 1 + 已开始未完成 1）/（学生 2 + 提示 1）= 67
+    assert hard.heat == 67
+
+
+def test_heatmap_pending_students_are_not_counted_as_stuck(db):
+    """全员未开始的节点热度为 0，而不是 50（分母修正）。"""
+    _seed(
+        students=[("s-1", "小明"), ("s-2", "小红"), ("s-3", "小刚")],
+        turns=[("t-a", "s-1"), ("t-b", "s-2"), ("t-c", "s-3")],
+        steps=[
+            ("st-a-1", "t-a", "n-1", "PENDING", 1),
+            ("st-b-1", "t-b", "n-1", "PENDING", 1),
+            ("st-c-1", "t-c", "n-1", "PENDING", 1),
+        ],
+        hints=[],
+    )
+
+    node = get_heatmap("c-1", principal=TEACHER).nodes[0]
+
+    assert (node.started_count, node.done_count) == (0, 0)
+    assert node.heat == 0
+    assert node.median_minutes is None
+
+
+def test_heatmap_reports_step_dwell_minutes(db):
+    """停留时长来自 STEP_STARTED → STEP_COMPLETED 的真实时间差。"""
+    _seed(
+        students=[("s-1", "小明"), ("s-2", "小红"), ("s-3", "小刚")],
+        turns=[("t-a", "s-1"), ("t-b", "s-2"), ("t-c", "s-3")],
+        steps=[
+            ("st-a-1", "t-a", "n-1", "DONE", 1),
+            ("st-b-1", "t-b", "n-1", "DONE", 1),
+            ("st-c-1", "t-c", "n-1", "DONE", 1),
+        ],
+        hints=[],
+        events=[
+            (
+                "ev-a-start",
+                "t-a",
+                "STEP_STARTED",
+                {"order_no": 1},
+                "2026-01-01T00:00:00+00:00",
+            ),
+            (
+                "ev-a-done",
+                "t-a",
+                "STEP_COMPLETED",
+                {"order_no": 1, "has_next": False},
+                "2026-01-01T00:10:00+00:00",
+            ),
+            (
+                "ev-b-start",
+                "t-b",
+                "STEP_STARTED",
+                {"order_no": 1},
+                "2026-01-01T00:00:00+00:00",
+            ),
+            (
+                "ev-b-done",
+                "t-b",
+                "STEP_COMPLETED",
+                {"order_no": 1, "has_next": False},
+                "2026-01-01T00:30:00+00:00",
+            ),
+        ],
+    )
+
+    node = get_heatmap("c-1", principal=TEACHER).nodes[0]
+    assert node.median_minutes == 20.0
+
+    drilldown = get_heatmap_drilldown("c-1", "n-1", principal=TEACHER)
+    by_student = {item.student_id: item for item in drilldown.students}
+    assert by_student["s-1"].minutes == 10.0
+    assert by_student["s-2"].minutes == 30.0
+    assert by_student["s-3"].minutes is None
 
 
 def test_heatmap_drilldown_lists_students_with_hints(db):

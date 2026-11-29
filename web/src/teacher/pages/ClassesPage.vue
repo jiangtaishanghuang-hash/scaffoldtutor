@@ -173,7 +173,8 @@ onMounted(() => {
           <div class="classes__heat-head">
             <h3 class="classes__heat-title">认知热力图</h3>
             <span class="classes__heat-meta">
-              {{ heatTotals[item.classId] ?? 0 }} 名学生 · 点击节点下钻
+              {{ heatTotals[item.classId] ?? 0 }} 名学生 · 热度 =
+              （提示 + 已开始未完成）/（学生 + 提示）
             </span>
           </div>
           <p v-if="heatFailed[item.classId]" class="classes__heat-note">
@@ -208,6 +209,12 @@ onMounted(() => {
                   {{ node.doneCount }}/{{ node.studentCount }} 完成 ·
                   提示 {{ node.hintCount }}
                 </span>
+                <span
+                  v-if="node.medianMinutes !== null"
+                  class="classes__heat-minutes"
+                >
+                  中位 {{ node.medianMinutes }} 分钟
+                </span>
               </button>
             </li>
           </ul>
@@ -234,6 +241,9 @@ onMounted(() => {
                 <span>{{ student.displayName }}</span>
                 <span class="classes__drill-meta">
                   {{ student.status }} · 提示 {{ student.hintCount }} 次
+                  <template v-if="student.minutes !== null">
+                    · 停留 {{ student.minutes }} 分钟
+                  </template>
                 </span>
               </li>
             </ul>
@@ -452,6 +462,10 @@ onMounted(() => {
 }
 .classes__heat-count {
   color: #969799;
+  white-space: nowrap;
+}
+.classes__heat-minutes {
+  color: #576b95;
   white-space: nowrap;
 }
 .classes__drill {
