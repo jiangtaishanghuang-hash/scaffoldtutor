@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { apiClient } from '@/api/client'
 import { fetchStudentEvaluation, type EvaluationSummary } from '@/api/evaluations'
 import HintLadder from '@/student/components/HintLadder.vue'
+import StepBoard from '@/student/components/StepBoard.vue'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
@@ -109,6 +110,8 @@ onBeforeUnmount(() => {
         {{ text }}
       </p>
       <p v-if="errorMessage" class="page__error">{{ errorMessage }}</p>
+
+      <StepBoard :turn-id="turnId" />
 
       <section v-if="evaluation" class="page__eval">
         <div class="page__eval-head">

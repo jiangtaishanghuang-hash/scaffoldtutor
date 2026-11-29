@@ -117,7 +117,11 @@ def main() -> None:
     print("   has_more=", events["has_more"])
 
     title("5. 学生开始第一步 → 提示阶梯 → 强制思考闸门")
-    apply_event(turn_id, TurnEvent.STEP_STARTED, {"order_no": 1}, expected_seq=seq_of(turn_id))
+    started = show(
+        "POST /steps/1/start",
+        student.post(f"/api/turns/{turn_id}/steps/1/start"),
+    )
+    print("  ", brief(started, ["order_no", "step_status", "turn_status", "seq"]))
     hint1 = show("POST /hints (1)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"}))
     print("  ", brief(hint1, ["level", "fallback_used", "hints_remaining"]))
     hint2 = show("POST /hints (2)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"}))
@@ -134,13 +138,12 @@ def main() -> None:
     )
     hint3 = show("POST /hints (3)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"}))
     print("  ", brief(hint3, ["level", "hints_remaining"]))
-    apply_event(
-        turn_id,
-        TurnEvent.STEP_COMPLETED,
-        {"order_no": 1, "has_next": True, "next_order_no": 2},
-        expected_seq=seq_of(turn_id),
+    completed = show(
+        "POST /steps/1/complete",
+        student.post(f"/api/turns/{turn_id}/steps/1/complete"),
     )
-    print("   第一步完成 → 执行图推进到第 2 步")
+    print("   第一步完成 →", brief(completed, ["step_status", "turn_status", "next_order_no"]))
+    print("   执行图已推进到第 2 步（自动置为进行中）")
 
     title("6. 教师批改：AI 草稿 → 植入伪造证据 → 熔断降级 → 人工终审")
     draft = show("POST /evaluations/draft", teacher.post(f"/api/turns/{turn_id}/evaluations/draft", json={"class_id": "cls-c1"}))

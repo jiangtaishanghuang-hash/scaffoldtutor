@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Path as PathParam, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -30,6 +30,7 @@ from api.schemas import (
     PlanGenerateResponse,
     PlanRejectRequest,
     PlanRejectResponse,
+    StepProgressResponse,
     TeacherTurnItem,
     TeacherTurnListResponse,
     TurnCreateRequest,
@@ -69,7 +70,8 @@ from plan_version import store as plan_version_store
 from plan_version.enums import ContentState, PlanVersionSource, PlanVersionStatus
 from plan_version.errors import PlanVersionError, PlanVersionErrorCode, TurnAbsentError
 from scheduler.engine import create_turn as create_turn_in_state_machine
-from scheduler.enums import SchedulerErrorCode
+from scheduler.engine import apply_event
+from scheduler.enums import SchedulerErrorCode, StepStatus, TurnEvent
 from scheduler.errors import REASON_MESSAGES, SchedulerError
 from scheduler.replay import ReplayWindow, replay_turn_at
 from scheduler.replay import TurnReplayEntry as ReplayEntryDomain
@@ -349,6 +351,7 @@ class _TurnDetail:
     event_count: int
     last_seq: int
     gate_status: str | None
+    steps: list[dict[str, object]]
 
 
 def _read_turn_detail(turn_id: str, principal: Principal) -> _TurnDetail | None:
@@ -380,6 +383,11 @@ def _read_turn_detail(turn_id: str, principal: Principal) -> _TurnDetail | None:
                 "SELECT state FROM gates WHERE turn_id = ? ORDER BY rowid DESC LIMIT 1",
                 (turn_id,),
             ).fetchone()
+            step_rows = conn.execute(
+                "SELECT step_id, node_ref, status, order_no, created_at "
+                "FROM steps WHERE turn_id = ? ORDER BY order_no ASC",
+                (turn_id,),
+            ).fetchall()
             return _TurnDetail(
                 turn_id=str(row["turn_id"]),
                 student_id=str(row["student_id"]),
@@ -391,6 +399,16 @@ def _read_turn_detail(turn_id: str, principal: Principal) -> _TurnDetail | None:
                 event_count=int(counts["total"]),
                 last_seq=int(counts["last_seq"]),
                 gate_status=None if gate is None else str(gate["state"]),
+                steps=[
+                    {
+                        "step_id": str(step["step_id"]),
+                        "node_ref": str(step["node_ref"]),
+                        "status": str(step["status"]),
+                        "order_no": int(step["order_no"]),
+                        "created_at": str(step["created_at"]),
+                    }
+                    for step in step_rows
+                ],
             )
         finally:
             conn.close()
@@ -428,7 +446,7 @@ def get_turn(
             status=detail.status,
             created_at=detail.created_at,
         ),
-        steps=[],
+        steps=detail.steps,
         events=TurnDetailEvents(
             count=detail.event_count,
             last_seq=detail.last_seq,
@@ -786,6 +804,162 @@ def replay_turn(
         (time.monotonic() - started) * 1000,
     )
     return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
+
+
+def _load_step_row(turn_id: str, order_no: int) -> sqlite3.Row | None:
+    try:
+        conn = get_connection()
+        try:
+            return conn.execute(
+                "SELECT status FROM steps WHERE turn_id = ? AND order_no = ?",
+                (turn_id, order_no),
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+
+def _next_order_no(turn_id: str, order_no: int) -> int | None:
+    try:
+        conn = get_connection()
+        try:
+            row = conn.execute(
+                "SELECT MIN(order_no) AS n FROM steps "
+                "WHERE turn_id = ? AND order_no > ?",
+                (turn_id, order_no),
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+    return None if row is None or row["n"] is None else int(row["n"])
+
+
+def _step_progress(turn_id: str, order_no: int) -> StepProgressResponse:
+    """读回步进后的事实：步状态、回合状态与游标都由库决定，路由不猜。"""
+    try:
+        conn = get_connection()
+        try:
+            step = conn.execute(
+                "SELECT status FROM steps WHERE turn_id = ? AND order_no = ?",
+                (turn_id, order_no),
+            ).fetchone()
+            turn = conn.execute(
+                "SELECT status, seq FROM turns WHERE turn_id = ?", (turn_id,)
+            ).fetchone()
+            nxt = conn.execute(
+                "SELECT MIN(order_no) AS n FROM steps "
+                "WHERE turn_id = ? AND order_no > ?",
+                (turn_id, order_no),
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+    if step is None or turn is None:
+        raise ApiError(404, "STEP_NOT_FOUND", "step not found")
+    next_order_no = None if nxt is None or nxt["n"] is None else int(nxt["n"])
+    return StepProgressResponse(
+        turn_id=turn_id,
+        order_no=order_no,
+        step_status=str(step["status"]),
+        turn_status=_require_turn_status(turn["status"], turn_id),
+        seq=int(turn["seq"]),
+        has_next=next_order_no is not None,
+        next_order_no=next_order_no,
+    )
+
+
+def _map_step_error(exc: SchedulerError) -> ApiError:
+    """状态机拒绝步进时的对外语义：并发冲突与状态不允许都是 409，存储才是 503。"""
+    if exc.code is SchedulerErrorCode.SEQ_CONFLICT:
+        return ApiError(409, "SEQ_CONFLICT", "回合已被推进，请刷新后重试")
+    if exc.code in (
+        SchedulerErrorCode.INVALID_TRANSITION,
+        SchedulerErrorCode.PLAN_NOT_VALIDATED,
+        SchedulerErrorCode.GATE_NOT_RESOLVED,
+        SchedulerErrorCode.GUARD_FAILED,
+    ):
+        return ApiError(409, exc.code.value, "当前状态不允许该步进操作")
+    if exc.code is SchedulerErrorCode.STATE_INCONSISTENT:
+        return ApiError(500, "STATE_INCONSISTENT", "turn state is inconsistent")
+    return ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed")
+
+
+@router.post(
+    "/{turn_id}/steps/{order_no}/start", response_model=StepProgressResponse
+)
+def start_turn_step(
+    turn_id: str,
+    order_no: Annotated[int, PathParam(ge=1, le=200)],
+    principal: Principal = Depends(require_student),
+) -> StepProgressResponse:
+    row = _fetch_turn_row(turn_id, principal)
+    if row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+    step = _load_step_row(turn_id, order_no)
+    if step is None:
+        raise ApiError(404, "STEP_NOT_FOUND", "step not found")
+    if str(step["status"]) != StepStatus.PENDING.value:
+        raise ApiError(409, "STEP_NOT_PENDING", "step is not pending")
+    try:
+        apply_event(
+            turn_id,
+            TurnEvent.STEP_STARTED,
+            {"order_no": order_no},
+            expected_seq=int(row["seq"]),
+        )
+    except SchedulerError as exc:
+        raise _map_step_error(exc) from exc
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
+    log_auth_event(
+        "step", "allow", user=principal.user_id, reason="start", target=turn_id
+    )
+    return _step_progress(turn_id, order_no)
+
+
+@router.post(
+    "/{turn_id}/steps/{order_no}/complete", response_model=StepProgressResponse
+)
+def complete_turn_step(
+    turn_id: str,
+    order_no: Annotated[int, PathParam(ge=1, le=200)],
+    principal: Principal = Depends(require_student),
+) -> StepProgressResponse:
+    row = _fetch_turn_row(turn_id, principal)
+    if row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+    step = _load_step_row(turn_id, order_no)
+    if step is None:
+        raise ApiError(404, "STEP_NOT_FOUND", "step not found")
+    if str(step["status"]) != StepStatus.RUNNING.value:
+        raise ApiError(409, "STEP_NOT_RUNNING", "step is not running")
+    # has_next / next_order_no 必须与 steps 表严格一致，否则守卫判 GUARD_FAILED；
+    # 这里由库决定"下一步是谁"，路由只做搬运。
+    next_order_no = _next_order_no(turn_id, order_no)
+    try:
+        apply_event(
+            turn_id,
+            TurnEvent.STEP_COMPLETED,
+            {
+                "order_no": order_no,
+                "has_next": next_order_no is not None,
+                "next_order_no": next_order_no,
+            },
+            expected_seq=int(row["seq"]),
+        )
+    except SchedulerError as exc:
+        raise _map_step_error(exc) from exc
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
+    log_auth_event(
+        "step", "allow", user=principal.user_id, reason="complete", target=turn_id
+    )
+    return _step_progress(turn_id, order_no)
 
 
 @router.get("/{turn_id}/stream")

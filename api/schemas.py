@@ -33,6 +33,22 @@ class TurnResponse(BaseModel):
     status: TurnStatus
 
 
+class StepProgressResponse(BaseModel):
+    """一次步进动作完成后的执行图视图（S1）。
+
+    只回当前步与回合游标：前端据此决定"开始/完成"按钮是否可点，
+    并用 ``seq`` 作为下一次动作的乐观并发基线。
+    """
+
+    turn_id: str
+    order_no: int
+    step_status: str
+    turn_status: TurnStatus
+    seq: int
+    has_next: bool
+    next_order_no: int | None
+
+
 class TurnDetailTurn(BaseModel):
     id: str
     student_id: str

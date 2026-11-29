@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { showToast } from 'vant'
+import 'vant/es/toast/style'
+import {
+  completeTurnStep,
+  fetchTurnSteps,
+  startTurnStep,
+  type TurnStep
+} from '@/api/steps'
+
+const props = defineProps<{ turnId: string }>()
+
+const steps = ref<TurnStep[]>([])
+const turnStatus = ref('')
+const loading = ref(false)
+const busy = ref(false)
+const message = ref('')
+
+const STATUS_LABELS: Record<string, string> = {
+  PENDING: '待开始',
+  RUNNING: '进行中',
+  DONE: '已完成'
+}
+
+const ACTIVE_TURN_STATUSES = new Set(['READY', 'RUNNING'])
+
+const current = computed<TurnStep | null>(() => {
+  return (
+    steps.value.find((step) => step.status === 'RUNNING') ??
+    steps.value.find((step) => step.status === 'PENDING') ??
+    null
+  )
+})
+
+const canAct = computed(() => {
+  return (
+    current.value !== null &&
+    ACTIVE_TURN_STATUSES.has(turnStatus.value) &&
+    !busy.value
+  )
+})
+
+const actionLabel = computed(() =>
+  current.value?.status === 'RUNNING' ? '完成本步' : '开始本步'
+)
+
+async function load(): Promise<void> {
+  if (props.turnId === '') {
+    return
+  }
+  loading.value = true
+  const result = await fetchTurnSteps(props.turnId)
+  loading.value = false
+  if (!result.ok || !result.data) {
+    message.value = result.error?.message ?? '执行图加载失败'
+    return
+  }
+  message.value = ''
+  steps.value = result.data.steps
+  turnStatus.value = result.data.turnStatus
+}
+
+async function onAct(): Promise<void> {
+  const step = current.value
+  if (step === null || !canAct.value) {
+    return
+  }
+  busy.value = true
+  const result =
+    step.status === 'RUNNING'
+      ? await completeTurnStep(props.turnId, step.orderNo)
+      : await startTurnStep(props.turnId, step.orderNo)
+  busy.value = false
+  if (!result.ok) {
+    showToast(result.error?.message ?? '操作失败')
+    // 409 常因游标过期：统一重新拉一次，让界面回到服务端事实。
+    await load()
+    return
+  }
+  await load()
+}
+
+onMounted(() => {
+  void load()
+})
+
+watch(
+  () => props.turnId,
+  () => {
+    steps.value = []
+    turnStatus.value = ''
+    void load()
+  }
+)
+</script>
+
+<template>
+  <section class="step-board">
+    <div class="step-board__head">
+      <h3 class="step-board__title">执行图</h3>
+      <span class="step-board__status">{{ loading ? '加载中' : turnStatus }}</span>
+    </div>
+
+    <p v-if="message" class="step-board__empty">{{ message }}</p>
+    <p v-else-if="steps.length === 0" class="step-board__empty">
+      还没有执行图：计划被教师放行后会按拓扑序展开成步骤。
+    </p>
+
+    <ol v-if="steps.length > 0" class="step-board__list">
+      <li
+        v-for="step in steps"
+        :key="step.stepId"
+        class="step-board__item"
+        :class="`step-board__item--${step.status.toLowerCase()}`"
+      >
+        <span class="step-board__order">{{ step.orderNo }}</span>
+        <span class="step-board__ref">{{ step.nodeRef }}</span>
+        <span class="step-board__step-status">
+          {{ STATUS_LABELS[step.status] ?? step.status }}
+        </span>
+      </li>
+    </ol>
+
+    <van-button
+      v-if="current"
+      type="primary"
+      size="small"
+      round
+      block
+      :loading="busy"
+      :disabled="!canAct"
+      @click="onAct"
+    >
+      {{ actionLabel }}
+    </van-button>
+    <p v-else-if="steps.length > 0" class="step-board__hint">
+      执行图已全部完成。
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.step-board {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #ebedf0;
+  border-radius: 8px;
+  background: #fff;
+}
+.step-board__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.step-board__title {
+  margin: 0;
+  font-size: 15px;
+  color: #323233;
+}
+.step-board__status {
+  font-size: 12px;
+  color: #969799;
+}
+.step-board__list {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.step-board__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #f2f3f5;
+  font-size: 13px;
+  color: #646566;
+}
+.step-board__item--running {
+  color: #1989fa;
+  font-weight: 600;
+}
+.step-board__item--done {
+  color: #969799;
+  text-decoration: line-through;
+}
+.step-board__order {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f2f3f5;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.step-board__ref {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-board__step-status {
+  flex: none;
+  font-size: 12px;
+}
+.step-board__empty,
+.step-board__hint {
+  margin: 10px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #969799;
+}
+</style>

@@ -441,6 +441,82 @@ paths:
         '404':
           $ref: '#/components/responses/TurnNotFound'
 
+  /api/turns/{turn_id}/steps/{order_no}/start:
+    post:
+      operationId: startTurnStep
+      tags: [turns]
+      summary: 开始当前待执行步骤（READY → RUNNING，由状态机校验）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: 步进后的执行图视图；seq 为下一次动作的乐观并发基线
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepProgressResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 回合不存在或越权（TURN_NOT_FOUND）；步骤不存在（STEP_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 状态不允许（SEQ_CONFLICT / INVALID_TRANSITION / PLAN_NOT_VALIDATED / GATE_NOT_RESOLVED / GUARD_FAILED / STEP_NOT_PENDING）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/turns/{turn_id}/steps/{order_no}/complete:
+    post:
+      operationId: completeTurnStep
+      tags: [turns]
+      summary: 完成当前步骤（末步 → DONE；有下一步则自动开始下一步）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: 步进后的执行图视图；完成非末步时下一步已被自动置为 RUNNING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepProgressResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 回合不存在或越权（TURN_NOT_FOUND）；步骤不存在（STEP_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 状态不允许（SEQ_CONFLICT / INVALID_TRANSITION / PLAN_NOT_VALIDATED / GATE_NOT_RESOLVED / GUARD_FAILED / STEP_NOT_RUNNING）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/replay:
     get:
       operationId: replayTurn
@@ -2618,3 +2694,23 @@ components:
           type: string
         next_hint_level:
           type: integer
+
+    StepProgressResponse:
+      type: object
+      required:
+        [turn_id, order_no, step_status, turn_status, seq, has_next, next_order_no]
+      properties:
+        turn_id:
+          type: string
+        order_no:
+          type: integer
+        step_status:
+          type: string
+        turn_status:
+          $ref: '#/components/schemas/TurnStatus'
+        seq:
+          type: integer
+        has_next:
+          type: boolean
+        next_order_no:
+          type: [integer, 'null']
