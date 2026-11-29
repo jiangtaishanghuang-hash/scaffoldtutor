@@ -843,6 +843,60 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/evaluations/{evaluation_id}/reject:
+    post:
+      operationId: rejectEvaluation
+      tags: [evaluations]
+      summary: 教师驳回 AI 草稿（draft → invalidated，计入比例熔断）
+      parameters:
+        - $ref: '#/components/parameters/EvaluationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationRejectRequest'
+      responses:
+        '200':
+          description: 被驳回的草稿（invalidated）与最新熔断状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationDraftResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/classes/{class_id}/evaluations/summary:
+    get:
+      operationId: getEvaluationsSummary
+      tags: [evaluations]
+      summary: 班级批改质量汇总（三态计数 + 差异率 + 降级数）
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: 汇总
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationsSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /api/evaluations/{evaluation_id}/confirm:
     post:
       operationId: confirmEvaluation
@@ -2045,6 +2099,34 @@ components:
           type: [string, 'null']
         feedback:
           type: [string, 'null']
+    EvaluationRejectRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+    EvaluationsSummaryResponse:
+      type: object
+      required: [class_id, total, draft, confirmed, invalidated, degraded]
+      properties:
+        class_id:
+          type: string
+        total:
+          type: integer
+        draft:
+          type: integer
+        confirmed:
+          type: integer
+        invalidated:
+          type: integer
+        degraded:
+          type: integer
+        mean_abs_diff:
+          type: [number, 'null']
+        hit_rate:
+          type: [number, 'null']
     HeatmapNode:
       type: object
       required:

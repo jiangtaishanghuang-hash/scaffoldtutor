@@ -70,6 +70,45 @@ function loadMore(): void {
   void loadPage(nextPageStart(header.value))
 }
 
+/** 导出当前时间轴为 Markdown（教研复盘用；纯前端生成，不额外请求）。 */
+function exportReport(): void {
+  const model = header.value
+  const rows = model.entries.map((item) => {
+    const after = item.isDivergence
+      ? '中断'
+      : item.isTransition
+        ? (item.toStateText ?? '不可知')
+        : '不变'
+    return `| ${item.seq} | ${item.typeText} | ${item.fromStateText ?? '—'} | ${after} |`
+  })
+  const lines = [
+    `# 回合推演报告（${props.turnId}）`,
+    '',
+    `- 目标序号：${model.targetSeq} / 共 ${model.maxSeq} 条`,
+    `- 结论：${model.consistent ? '一致' : '存在分歧'}`,
+    `- 状态：${model.stateText ?? '不可知'}`,
+    model.matchesCurrent === null
+      ? '- 与当前记录：未比对（非末态）'
+      : `- 与当前记录：${model.matchesCurrent ? '吻合' : '不吻合'}`,
+    model.reasonText === ''
+      ? ''
+      : `- 首个分歧 #${model.firstDivergence}：${model.reasonText}`,
+    '',
+    '| # | 事件 | 前状态 | 后状态 |',
+    '| --- | --- | --- | --- |',
+    ...rows
+  ].filter((line) => line !== '')
+  const blob = new Blob(['\ufeff', lines.join('\n')], {
+    type: 'text/markdown;charset=utf-8'
+  })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `replay-${props.turnId}.md`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 watch(
   () => props.turnId,
   () => {
@@ -111,6 +150,10 @@ watch(
       <p v-if="header.reasonText !== ''" class="plan-timeline__reason">
         首个分歧 #{{ header.firstDivergence }}：{{ header.reasonText }}
       </p>
+
+      <button type="button" class="plan-timeline__export" @click="exportReport">
+        导出为教研报告（Markdown）
+      </button>
 
       <ol class="plan-timeline__list">
         <li
@@ -204,6 +247,22 @@ watch(
   margin: 0 0 8px;
   color: #b45309;
   font-size: 13px;
+}
+
+.plan-timeline__export {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.plan-timeline__export:hover {
+  border-color: #9ca3af;
+  background: #f3f4f6;
 }
 
 .plan-timeline__list {

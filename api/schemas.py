@@ -478,6 +478,25 @@ class EvaluationConfirmRequest(BaseModel):
     feedback: str | None = Field(default=None, max_length=2000)
 
 
+class EvaluationRejectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class EvaluationsSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str
+    total: int
+    draft: int
+    confirmed: int
+    invalidated: int
+    degraded: int
+    mean_abs_diff: float | None = None
+    hit_rate: float | None = None
+
+
 class HeatmapNode(BaseModel):
     node_ref: str
     title: str

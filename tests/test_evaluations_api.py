@@ -7,11 +7,17 @@ from api.auth.models import Principal, Role
 from api.errors import ApiError
 from api.routes.evaluations import (
     confirm_evaluation,
+    evaluations_summary,
     generate_evaluation_draft,
     get_student_evaluation,
     list_evaluations,
+    reject_evaluation,
 )
-from api.schemas import EvaluationConfirmRequest, EvaluationDraftRequest
+from api.schemas import (
+    EvaluationConfirmRequest,
+    EvaluationDraftRequest,
+    EvaluationRejectRequest,
+)
 from evaluations import breaker as breaker_module
 
 CREATED_AT = "2026-01-01T00:00:00+00:00"
@@ -284,3 +290,84 @@ def test_confirm_rejects_other_teacher_and_non_draft(db):
         )
     assert twice.value.status_code == 409
     assert twice.value.code == "EVALUATION_NOT_DRAFT"
+
+
+def test_two_rejections_trip_ratio_breaker(db):
+    """驳回不再被当成"什么都没发生"：连续两次驳回即触发比例熔断。"""
+    first = reject_evaluation(
+        _draft().evaluation.evaluation_id,
+        EvaluationRejectRequest(reason="证据不足，无法核对"),
+        principal=TEACHER,
+    )
+    assert first.evaluation.state == "invalidated"
+    assert first.evaluation.invalidated_reason == "teacher_rejected"
+    assert first.evaluation.comment == "证据不足，无法核对"
+    # 1 份失败样本 < MIN_SAMPLES(2)，还不该开闸。
+    assert first.breaker.state == "CLOSED"
+    assert first.breaker.failure_count == 1
+
+    second = reject_evaluation(
+        _draft().evaluation.evaluation_id,
+        EvaluationRejectRequest(reason="还是没有可核对证据"),
+        principal=TEACHER,
+    )
+    assert second.breaker.state == "OPEN"
+    assert second.breaker.failure_count == 2
+
+    # 熔断后不再调用模型，直接给规则降级稿（批改不停止）。
+    degraded = _draft()
+    assert degraded.evaluation.degraded is True
+    assert degraded.evaluation.degrade_reason == "breaker_open"
+
+
+def test_confirm_records_success_sample(db):
+    response = _draft()
+    assert response.breaker.state == "CLOSED"
+
+    confirm_evaluation(
+        response.evaluation.evaluation_id,
+        EvaluationConfirmRequest(score=40),
+        principal=TEACHER,
+    )
+
+    conn = api_db.get_connection()
+    try:
+        row = conn.execute(
+            "SELECT success_count FROM evaluation_breakers WHERE scope_id = 'c-1'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None and int(row["success_count"]) == 1
+
+
+def test_breaker_scope_can_be_teacher(db, monkeypatch):
+    monkeypatch.setenv("EVAL_BREAKER_SCOPE", "teacher")
+    _draft(evidence_refs=["E9"])
+
+    conn = api_db.get_connection()
+    try:
+        scopes = [
+            str(row["scope_id"])
+            for row in conn.execute(
+                "SELECT scope_id FROM evaluation_breakers"
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+    assert scopes == ["teacher:t-1"]
+
+
+def test_class_summary_counts_and_diff(db):
+    response = _draft()
+    confirm_evaluation(
+        response.evaluation.evaluation_id,
+        EvaluationConfirmRequest(score=60),
+        principal=TEACHER,
+    )
+
+    summary = evaluations_summary("c-1", principal=TEACHER)
+    assert summary.class_id == "c-1"
+    assert (summary.total, summary.confirmed, summary.draft) == (1, 1, 0)
+    assert summary.invalidated == 0
+    assert summary.mean_abs_diff == 27.0  # |60 - 33|
+    assert summary.hit_rate == 0.0

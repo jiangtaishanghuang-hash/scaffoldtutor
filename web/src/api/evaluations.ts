@@ -371,3 +371,86 @@ export async function fetchHeatmapDrilldown(
     }))
   }
 }
+
+interface ClassSummaryDto {
+  class_id: string
+  total: number
+  draft: number
+  confirmed: number
+  invalidated: number
+  degraded: number
+  mean_abs_diff: number | null
+  hit_rate: number | null
+}
+
+export interface ClassEvaluationSummary {
+  classId: string
+  total: number
+  draft: number
+  confirmed: number
+  invalidated: number
+  degraded: number
+  /** 平均绝对批改差异（分）；无样本时为 null。 */
+  meanAbsDiff: number | null
+  /** 命中率（|差|≤10 视为命中）；无样本时为 null。 */
+  hitRate: number | null
+}
+
+/** 教师驳回草稿：计入比例熔断样本，教师理由留在 comment 里。 */
+export async function rejectEvaluation(
+  evaluationId: string,
+  reason: string
+): Promise<HttpResult<DraftOutcome>> {
+  const result = await request<DraftDto>({
+    method: 'POST',
+    path: `/api/evaluations/${encodeURIComponent(evaluationId)}/reject`,
+    body: { reason }
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  const data = result.data
+  if (!data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return {
+    ok: true,
+    status: result.status,
+    data: {
+      evaluation: toEvaluation(data.evaluation),
+      breaker: toBreaker(data.breaker),
+      invalidRefs: Array.isArray(data.invalid_refs) ? data.invalid_refs : []
+    }
+  }
+}
+
+/** 班级维度汇总：三态计数 + 批改差异率，用于"一屏看全班"。 */
+export async function fetchEvaluationsSummary(
+  classId: string
+): Promise<HttpResult<ClassEvaluationSummary>> {
+  const result = await request<ClassSummaryDto>({
+    method: 'GET',
+    path: `/api/classes/${encodeURIComponent(classId)}/evaluations/summary`
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  const data = result.data
+  if (!data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return {
+    ok: true,
+    status: result.status,
+    data: {
+      classId: data.class_id,
+      total: data.total,
+      draft: data.draft,
+      confirmed: data.confirmed,
+      invalidated: data.invalidated,
+      degraded: data.degraded,
+      meanAbsDiff: data.mean_abs_diff,
+      hitRate: data.hit_rate
+    }
+  }
+}

@@ -6,8 +6,11 @@ import { fetchClasses, type ClassSummary } from '@/api/classes'
 import {
   confirmEvaluation,
   fetchEvaluations,
+  fetchEvaluationsSummary,
   generateEvaluationDraft,
+  rejectEvaluation,
   type BreakerSnapshot,
+  type ClassEvaluationSummary,
   type EvaluationSummary
 } from '@/api/evaluations'
 import { fetchTeacherTurns, type TeacherTurn } from '@/api/planVersions'
@@ -21,6 +24,8 @@ const classId = ref('')
 const turns = ref<TeacherTurn[]>([])
 const evaluations = ref<EvaluationSummary[]>([])
 const breaker = ref<BreakerSnapshot | null>(null)
+/** 班级维度汇总：三态计数 + 批改差异率（P1-4 跨回合）。 */
+const summary = ref<ClassEvaluationSummary | null>(null)
 const busy = ref('')
 const draftScores = ref<Record<string, string>>({})
 const draftComments = ref<Record<string, string>>({})
@@ -98,6 +103,26 @@ async function loadEvaluations(): Promise<void> {
         item.score === null ? '' : String(item.score)
     }
   }
+  await loadSummary()
+}
+
+async function loadSummary(): Promise<void> {
+  if (!classId.value) {
+    summary.value = null
+    return
+  }
+  const result = await fetchEvaluationsSummary(classId.value)
+  summary.value = result.ok ? result.data ?? null : null
+}
+
+/** 差异率文案：没有已确认样本时明说"待积累"，不硬凑百分比。 */
+function diffRateText(): string {
+  const data = summary.value
+  if (!data) return ''
+  if (data.meanAbsDiff === null || data.hitRate === null) {
+    return `已确认 ${data.confirmed} 份，暂无差异率样本`
+  }
+  return `平均差异 ${data.meanAbsDiff.toFixed(1)} 分 · 命中率 ${(data.hitRate * 100).toFixed(0)}%`
 }
 
 async function load(): Promise<void> {
@@ -164,6 +189,31 @@ async function onConfirm(item: EvaluationSummary): Promise<void> {
     return
   }
   showToast('已确认，学生现在可见')
+  await loadEvaluations()
+}
+
+/** 驳回草稿：教师的"不接受"本身就是熔断样本，所以必须给出理由。 */
+async function onReject(item: EvaluationSummary): Promise<void> {
+  const reason = window.prompt('请写明驳回理由（会留在记录里，并计入熔断样本）')
+  if (reason === null) {
+    return
+  }
+  const trimmed = reason.trim()
+  if (trimmed === '') {
+    showToast('驳回理由不能为空')
+    return
+  }
+  busy.value = item.evaluationId
+  const result = await rejectEvaluation(item.evaluationId, trimmed)
+  busy.value = ''
+  if (!result.ok) {
+    showToast(result.error?.message ?? '驳回失败')
+    return
+  }
+  if (result.data) {
+    breaker.value = result.data.breaker
+  }
+  showToast('已驳回，本份草稿作废并计入熔断样本')
   await loadEvaluations()
 }
 
@@ -236,6 +286,15 @@ onMounted(() => {
         <van-button size="small" @click="onExport">导出记录</van-button>
       </div>
     </header>
+
+    <div v-if="summary" class="evaluations__summary">
+      本班共 {{ summary.total }} 份 · 待确认 {{ summary.draft }} · 已确认
+      {{ summary.confirmed }} · 作废 {{ summary.invalidated }} · 降级
+      {{ summary.degraded }}
+      <span v-if="diffRateText()" class="evaluations__summary-diff">
+        {{ diffRateText() }}
+      </span>
+    </div>
 
     <div v-if="breakerOpen" class="evaluations__breaker">
       证据熔断已开启（失败 {{ breaker?.failureCount }} 次）：AI 草稿暂停，
@@ -334,6 +393,14 @@ onMounted(() => {
               >
                 确认发布
               </van-button>
+              <van-button
+                size="small"
+                plain
+                :loading="busy === item.evaluationId"
+                @click="onReject(item)"
+              >
+                驳回
+              </van-button>
             </div>
           </li>
         </ul>
@@ -399,6 +466,18 @@ onMounted(() => {
   font-size: 13px;
   border: 1px solid #dcdee0;
   border-radius: 6px;
+}
+.evaluations__summary {
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #323233;
+  background: #f7f8fa;
+  border-radius: 8px;
+}
+.evaluations__summary-diff {
+  margin-left: 8px;
+  color: #1989fa;
 }
 .evaluations__breaker {
   padding: 12px 14px;

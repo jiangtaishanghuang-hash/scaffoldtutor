@@ -17,6 +17,7 @@ from scheduler.enums import TurnEvent
 from scheduler.events import append_event_in_txn
 
 INVALIDATED_REASON_INVALID_REF = "evidence_ref_not_found"
+INVALIDATED_REASON_TEACHER_REJECTED = "teacher_rejected"
 
 
 def _utc_now() -> str:
@@ -138,9 +139,10 @@ def generate_draft(
     保证"草稿落库 + 事件落库 + 熔断计数"三者原子。
     """
     _scoped_turn(conn, turn_id, class_id)
+    scope_id = breaker.scope_for(class_id, teacher_id)
 
     try:
-        current: BreakerRow | None = breaker.refresh(conn, class_id)
+        current: BreakerRow | None = breaker.refresh(conn, scope_id)
         blocked = current is not None and str(current.state) == "OPEN"
         unreadable = False
     except sqlite3.Error:
@@ -213,7 +215,7 @@ def generate_draft(
                 "breaker_state": "OPEN",
             },
         )
-        tripped = breaker.record_failure(conn, class_id, hard_forgery=True)
+        tripped = breaker.record_failure(conn, scope_id, hard_forgery=True)
         # 批改不停止：作废的是这一份含假引用的结论，不是这个学生的批改。
         good_refs = [code for code in refs if code not in bad]
         return _degraded(
@@ -248,7 +250,57 @@ def generate_draft(
         ai_score=draft_score,
     )
     return EvaluationDraftOutcome(
-        evaluation=row, breaker=breaker.record_success(conn, class_id)
+        evaluation=row, breaker=breaker.refresh(conn, scope_id)
+    )
+
+
+def reject(
+    conn: sqlite3.Connection,
+    *,
+    evaluation_id: str,
+    teacher_id: str,
+    reason: str,
+) -> EvaluationDraftOutcome:
+    """教师驳回 AI 草稿：作废这一份，并计入熔断的"组织性失败"样本。
+
+    与"伪造引用"不同，驳回不是硬条件——它走比例口径（窗口内失败率 ≥ 50%
+    且样本 ≥ 2 才开闸）。这条路径让比例分支真正可达：连续被驳回两次的班级
+    会进入 OPEN，随后走降级批改 + 人工终审，而不是无限重试。
+    """
+    row = store.get_for_teacher(conn, evaluation_id, teacher_id)
+    if row is None:
+        raise EvaluationError(
+            EvaluationErrorCode.EVALUATION_NOT_FOUND,
+            f"evaluation {evaluation_id} not found",
+        )
+    if str(row.state) != "draft":
+        raise EvaluationError(
+            EvaluationErrorCode.EVALUATION_NOT_DRAFT,
+            f"evaluation {evaluation_id} is {row.state}, only draft can be rejected",
+        )
+    class_id = store.class_of_evaluation(conn, evaluation_id) or ""
+    scope_id = breaker.scope_for(class_id, teacher_id)
+    updated = store.reject_evaluation(
+        conn,
+        evaluation_id,
+        reason=INVALIDATED_REASON_TEACHER_REJECTED,
+        note=reason.strip() or None,
+        rejected_at=_utc_now(),
+    )
+    tripped = breaker.record_failure(conn, scope_id, hard_forgery=False)
+    append_event_in_txn(
+        conn,
+        updated.turn_id,
+        TurnEvent.EVALUATION_INVALIDATED,
+        {
+            "evaluation_id": evaluation_id,
+            "reason": INVALIDATED_REASON_TEACHER_REJECTED,
+            "invalid_refs": [],
+            "breaker_state": str(tripped.state),
+        },
+    )
+    return EvaluationDraftOutcome(
+        evaluation=updated, breaker=tripped, invalid_refs=[]
     )
 
 
@@ -272,7 +324,7 @@ def confirm(
             EvaluationErrorCode.EVALUATION_NOT_DRAFT,
             f"evaluation is {row.state}, only draft can be confirmed",
         )
-    return store.confirm_evaluation(
+    confirmed = store.confirm_evaluation(
         conn,
         evaluation_id,
         score=score,
@@ -281,6 +333,11 @@ def confirm(
         confirmed_by=teacher_id,
         confirmed_at=_utc_now(),
     )
+    # 熔断样本以"教师的最终判断"为准：确认算一次成功，驳回算一次失败。
+    # 草稿本身不计数，否则同一份草稿会被成功与失败各记一次。
+    class_id = store.class_of_evaluation(conn, evaluation_id) or ""
+    breaker.record_success(conn, breaker.scope_for(class_id, teacher_id))
+    return confirmed
 
 
 def get_for_teacher(

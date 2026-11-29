@@ -20,6 +20,24 @@ from evaluations.models import BreakerRow
 
 FAILURE_RATE_THRESHOLD = 0.5
 MIN_SAMPLES = 2
+SCOPE_ENV = "EVAL_BREAKER_SCOPE"
+_VALID_SCOPES = ("class", "teacher", "class_teacher")
+
+
+def scope_for(class_id: str, teacher_id: str) -> str:
+    """熔断记账的作用域；默认按班级，可用环境变量细化到教师。
+
+    - class（默认）：一个班一次事故，全班降级——最保守，也最容易被误解成"某老师连坐"；
+    - teacher：按教师隔离，适合教研组共用同一批班级；
+    - class_teacher：班级 × 教师，多租户下最细。
+    """
+    raw = os.environ.get(SCOPE_ENV, "class").strip().lower()
+    mode = raw if raw in _VALID_SCOPES else "class"
+    if mode == "teacher":
+        return f"teacher:{teacher_id}"
+    if mode == "class_teacher":
+        return f"class:{class_id}|teacher:{teacher_id}"
+    return class_id
 
 
 def _cooldown_seconds() -> int:

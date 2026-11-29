@@ -189,6 +189,80 @@ def get_visible_for_student(
     return None if row is None else _to_row(row)
 
 
+def class_of_evaluation(conn: sqlite3.Connection, evaluation_id: str) -> str | None:
+    """评价所属班级（用于熔断作用域），找不到时返回 None。"""
+    row = conn.execute(
+        "SELECT a.class_id AS class_id FROM evaluations e "
+        "JOIN turns t ON t.turn_id = e.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE e.evaluation_id = ?",
+        (evaluation_id,),
+    ).fetchone()
+    return None if row is None else str(row["class_id"])
+
+
+def reject_evaluation(
+    conn: sqlite3.Connection,
+    evaluation_id: str,
+    *,
+    reason: str,
+    note: str | None,
+    rejected_at: str,
+) -> EvaluationRow:
+    """教师驳回 AI 草稿：只允许从 draft 出发，其余状态交由调用方判 409。
+
+    `invalidated_reason` 存固定的机器码（`teacher_rejected`），教师填写的
+    具体理由进 `comment`——这样统计口径稳定，又不丢原始说明。
+    """
+    conn.execute(
+        "UPDATE evaluations SET state = 'invalidated', "
+        "invalidated_reason = ?, comment = COALESCE(?, comment), updated_at = ? "
+        "WHERE evaluation_id = ? AND state = 'draft'",
+        (reason, note, rejected_at, evaluation_id),
+    )
+    row = get_evaluation(conn, evaluation_id)
+    if row is None:
+        raise LookupError(evaluation_id)
+    return row
+
+
+def summary_for_class(conn: sqlite3.Connection, class_id: str) -> dict[str, float | int | None]:
+    """班级维度的评价汇总：三态计数 + 批改差异率（口径与 B4 一致）。"""
+    rows = conn.execute(
+        "SELECT e.state AS state, e.degraded AS degraded, "
+        "e.ai_score AS ai_score, e.score AS score "
+        "FROM evaluations e "
+        "JOIN turns t ON t.turn_id = e.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE a.class_id = ?",
+        (class_id,),
+    ).fetchall()
+    counts = {"draft": 0, "confirmed": 0, "invalidated": 0}
+    degraded = 0
+    diffs: list[int] = []
+    for row in rows:
+        state = str(row["state"])
+        if state in counts:
+            counts[state] += 1
+        if int(row["degraded"] or 0) == 1:
+            degraded += 1
+        if state == "confirmed" and row["ai_score"] is not None and row["score"] is not None:
+            diffs.append(int(row["score"]) - int(row["ai_score"]))
+    mean_abs = (
+        round(sum(abs(item) for item in diffs) / len(diffs), 2) if diffs else None
+    )
+    hits = sum(1 for item in diffs if abs(item) <= 10)
+    return {
+        "total": len(rows),
+        "draft": counts["draft"],
+        "confirmed": counts["confirmed"],
+        "invalidated": counts["invalidated"],
+        "degraded": degraded,
+        "mean_abs_diff": mean_abs,
+        "hit_rate": round(hits / len(diffs), 3) if diffs else None,
+    }
+
+
 def confirm_evaluation(
     conn: sqlite3.Connection,
     evaluation_id: str,

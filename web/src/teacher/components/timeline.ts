@@ -79,7 +79,7 @@ const TYPE_LABELS: Record<string, string> = {
   GATE_RESOLVED: '确认门禁',
   TURN_FAILED: '回合失败',
   STEP_CREATED: '步骤落库',
-  GATE_CREATED: '门禁落库',
+  GATE_CREATED: '等待思考（门禁）',
   HINT_SHOWN: '接收提示',
   GATE_REJECTED: '驳回门禁',
   STEP_FAILED: '步骤未通过',

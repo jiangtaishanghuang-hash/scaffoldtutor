@@ -17,6 +17,8 @@ from api.schemas import (
     EvaluationDraftRequest,
     EvaluationDraftResponse,
     EvaluationListResponse,
+    EvaluationRejectRequest,
+    EvaluationsSummaryResponse,
     EvaluationView,
 )
 from evaluations import service, store
@@ -25,6 +27,7 @@ from evaluations.models import BreakerRow, EvaluationRow
 
 router = APIRouter(prefix="/api/evaluations", tags=["evaluations"])
 turns_router = APIRouter(prefix="/api/turns", tags=["evaluations"])
+classes_router = APIRouter(prefix="/api/classes", tags=["evaluations"])
 
 EvaluationId = Annotated[str, Path(min_length=1, max_length=64)]
 TurnId = Annotated[str, Path(min_length=1, max_length=64)]
@@ -146,6 +149,63 @@ def confirm_evaluation(
             conn.rollback()
             raise _api_error(exc) from exc
     return _evaluation_view(row)
+
+
+@router.post("/{evaluation_id}/reject", response_model=EvaluationDraftResponse)
+def reject_evaluation(
+    evaluation_id: EvaluationId,
+    body: EvaluationRejectRequest,
+    principal: Principal = Depends(require_teacher),
+) -> EvaluationDraftResponse:
+    """驳回 AI 草稿；驳回计入比例熔断（连续两次即 OPEN，改走降级批改）。"""
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            outcome = service.reject(
+                conn,
+                evaluation_id=evaluation_id,
+                teacher_id=principal.user_id,
+                reason=body.reason.strip(),
+            )
+            conn.commit()
+        except EvaluationError as exc:
+            conn.rollback()
+            raise _api_error(exc) from exc
+    breaker_view = (
+        _breaker_view(outcome.breaker)
+        if outcome.breaker is not None
+        else _unknown_breaker_view(evaluation_id)
+    )
+    return EvaluationDraftResponse(
+        evaluation=_evaluation_view(outcome.evaluation),
+        breaker=breaker_view,
+        invalid_refs=list(outcome.invalid_refs),
+    )
+
+
+@classes_router.get(
+    "/{class_id}/evaluations/summary",
+    response_model=EvaluationsSummaryResponse,
+)
+def evaluations_summary(
+    class_id: Annotated[str, Path(min_length=1, max_length=64)],
+    principal: Principal = Depends(require_teacher),
+) -> EvaluationsSummaryResponse:
+    """跨回合的批改质量汇总（教研视角）：三态计数 + 差异率 + 降级数。"""
+    with closing(get_connection()) as conn:
+        if not _owns_class(conn, class_id, principal.user_id):
+            raise ApiError(404, "CLASS_NOT_FOUND", "class not found")
+        data = store.summary_for_class(conn, class_id)
+    return EvaluationsSummaryResponse(
+        class_id=class_id,
+        total=int(data["total"] or 0),
+        draft=int(data["draft"] or 0),
+        confirmed=int(data["confirmed"] or 0),
+        invalidated=int(data["invalidated"] or 0),
+        degraded=int(data["degraded"] or 0),
+        mean_abs_diff=data["mean_abs_diff"],
+        hit_rate=data["hit_rate"],
+    )
 
 
 @turns_router.post(
