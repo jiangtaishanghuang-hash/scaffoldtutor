@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { showToast } from 'vant'
+import { showConfirmDialog, showToast } from 'vant'
 import 'vant/es/toast/style'
+import 'vant/es/dialog/style'
 import { fetchClasses, type ClassSummary } from '@/api/classes'
 import {
   confirmEvaluation,
@@ -14,6 +15,7 @@ import {
   type EvaluationSummary
 } from '@/api/evaluations'
 import { fetchTeacherTurns, type TeacherTurn } from '@/api/planVersions'
+import { toCsv, withBom } from '@/utils/csv'
 
 type Status = 'loading' | 'ready' | 'error'
 
@@ -169,6 +171,19 @@ async function onGenerateDraft(turnId: string): Promise<void> {
 }
 
 async function onConfirm(item: EvaluationSummary): Promise<void> {
+  if (item.degraded) {
+    // 降级稿是规则算出来的，不能和 AI 草稿共用同一个"确认"动作。
+    try {
+      await showConfirmDialog({
+        title: '这是规则预批改稿',
+        message:
+          '降级稿未调用模型，分数需要你对照证据亲自判定；确认后学生立即可见。',
+        confirmButtonText: '我已核对，发布'
+      })
+    } catch {
+      return
+    }
+  }
   const rawScore = draftScores.value[item.evaluationId] ?? ''
   const score = Number(rawScore)
   if (!Number.isFinite(score) || score < 0 || score > 100) {
@@ -217,12 +232,7 @@ async function onReject(item: EvaluationSummary): Promise<void> {
   await loadEvaluations()
 }
 
-function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
-}
-
-/** 工时/批改导出：只落库字段，不在前端编造工时。 */
-function onExport(): void {
+/** 工时/批改导出：只落库字段，不在前端编造工时。 */function onExport(): void {
   if (evaluations.value.length === 0) {
     showToast('当前没有可导出的记录')
     return
@@ -237,11 +247,9 @@ function onExport(): void {
     item.evidenceRefs.join(' '),
     item.confirmedAt ?? ''
   ])
-  const content = [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(cell)).join(','))
-    .join('\r\n')
-  // BOM 让 Excel 正确识别中文。
-  const blob = new Blob([`\ufeff${content}`], {
+  // 引号转义、CRLF 与 BOM 由 utils/csv 统一负责（有 node 侧运行时验证）。
+  const content = withBom(toCsv([header, ...rows]))
+  const blob = new Blob([content], {
     type: 'text/csv;charset=utf-8'
   })
   const url = URL.createObjectURL(blob)

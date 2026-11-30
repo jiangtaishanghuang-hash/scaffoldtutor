@@ -26,7 +26,7 @@ export interface ApiClient {
   probe(): Promise<HealthProbeResult>
   /** 创建回合：提交主题，返回归一化的回合结果。 */
   createTurn(input: CreateTurnInput): Promise<HttpResult<Turn>>
-  /** 流式订阅：逐帧回调 chunk/done/error，内部含降级。 */
+  /** 流式订阅：逐帧回调 chunk/done/error，网络断线自动退避重连。 */
   streamTurn(
     turnId: string,
     handlers: StreamHandlers,

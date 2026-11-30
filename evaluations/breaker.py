@@ -173,10 +173,19 @@ def record_success(conn: sqlite3.Connection, scope_id: str) -> BreakerRow:
 
 
 def record_failure(
-    conn: sqlite3.Connection, scope_id: str, *, hard_forgery: bool = False
+    conn: sqlite3.Connection,
+    scope_id: str,
+    *,
+    hard_forgery: bool = False,
+    weight: int = 1,
 ) -> BreakerRow:
+    """记一次失败。
+
+    `weight` 是逐引用记账（S4）：一份草稿里伪造了 3 枚编号，就是 3 次证据失败，
+    而不是 1 次——否则"假一点"永远够不到比例阈值，统计口径会替伪造者稀释事故。
+    """
     row = refresh(conn, scope_id)
-    failures = row.failure_count + 1
+    failures = row.failure_count + max(1, weight)
     successes = row.success_count
     samples = failures + successes
     rate = failures / samples if samples else 0.0

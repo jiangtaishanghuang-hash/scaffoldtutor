@@ -179,6 +179,16 @@ def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
     assert shown.total == 2
 
 
+def test_each_forged_ref_counts_as_one_failure(db):
+    # S4 逐引用记账：混进真引用也无济于事，伪造 2 枚编号就是 2 次证据失败，
+    # 否则"假一点"永远够不到比例阈值，统计口径反而替伪造者稀释事故。
+    response = _draft(evidence_refs=["E1", "E8", "E9"])
+
+    assert response.invalid_refs == ["E8", "E9"]
+    assert response.breaker.state == "OPEN"
+    assert response.breaker.failure_count == 2
+
+
 def test_breaker_open_produces_degraded_rule_draft(db):
     _draft(evidence_refs=["E9"])  # 一次硬伪造即 OPEN
 

@@ -215,7 +215,9 @@ def generate_draft(
                 "breaker_state": "OPEN",
             },
         )
-        tripped = breaker.record_failure(conn, scope_id, hard_forgery=True)
+        tripped = breaker.record_failure(
+            conn, scope_id, hard_forgery=True, weight=len(bad)
+        )
         # 批改不停止：作废的是这一份含假引用的结论，不是这个学生的批改。
         good_refs = [code for code in refs if code not in bad]
         return _degraded(
