@@ -39,6 +39,13 @@ QUERIES = [f"求第 {i} 题二次函数最小值" for i in range(1, 21)]
 # 20 条不同查询 + 其中 10 条重放，形成可观测的命中率。
 BATCH = QUERIES + QUERIES[:10]
 
+# --real：真实模型小样本（3 条 + 2 条重放 = 5 次请求，8 次模型调用）。
+REAL_QUERIES = [
+    "用一句话说明二次函数图像的开口方向由什么决定",
+    "求 y=x^2-4x+3 的顶点坐标，只给结果",
+    "为什么抛物线对称轴是 x=-b/(2a)",
+]
+
 BASELINE_NOTE = (
     "同批回放：20 条查询 + 前 10 条重放（共 30 次），"
     "基线为「启用轻量化前」的直接模型调用"
@@ -68,6 +75,28 @@ class StubClient:
     def complete(self, query: str) -> str:
         time.sleep(STUB_LATENCY_SECONDS)
         return f"答案：{query} 的最小值为 0。"
+
+
+class RealClient:
+    """真实模型客户端（OpenAI 兼容），复用 `PLAN_MODEL_*` 配置。"""
+
+    def __init__(self, timeout_s: float = 30.0) -> None:
+        from infra.model_http import OpenAICompatHttpClient
+
+        self._client = OpenAICompatHttpClient()
+        self._timeout_s = timeout_s
+        if not self._client.configured:
+            raise SystemExit("缺少 PLAN_MODEL_BASE_URL / PLAN_MODEL_API_KEY")
+
+    def complete(self, query: str) -> str:
+        response = self._client.complete(
+            [
+                {"role": "system", "content": "你是中学数学老师，回答控制在一句话内。"},
+                {"role": "user", "content": query},
+            ],
+            timeout_s=self._timeout_s,
+        )
+        return response.text
 
 
 def _record(
@@ -152,9 +181,16 @@ def run_after(recorder: JsonlRecorder, client: StubClient) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global BATCH, BASELINE_NOTE, ENVIRONMENT, MODEL_ID
+
     parser = argparse.ArgumentParser(description="桩模型回放并渲染 T9 对比表")
     parser.add_argument("--out", default="logs/baseline", help="输出目录（两个 jsonl）")
     parser.add_argument("--render", default="", help="把渲染结果写入该 markdown 文件")
+    parser.add_argument(
+        "--real",
+        action="store_true",
+        help="真实模型小样本（3 条 + 2 条重放 = 5 次请求 / 8 次模型调用）",
+    )
     args = parser.parse_args(argv)
 
     out = Path(args.out)
@@ -164,7 +200,22 @@ def main(argv: list[str] | None = None) -> int:
     for path in (baseline_path, after_path):
         path.unlink(missing_ok=True)
 
-    client = StubClient()
+    if args.real:
+        import os
+
+        BATCH = REAL_QUERIES + REAL_QUERIES[:2]
+        MODEL_ID = os.environ.get("PLAN_MODEL_ID", "unset")
+        BASELINE_NOTE = (
+            "同批回放：3 条查询 + 前 2 条重放（共 5 次），"
+            "基线为「启用轻量化前」的直接模型调用"
+        )
+        ENVIRONMENT = (
+            f"真实模型 {MODEL_ID}：小样本单次运行，耗时为当时网络实况；"
+            "样本量小，只说明链路与量级，不做统计结论"
+        )
+        client = RealClient()
+    else:
+        client = StubClient()
     run_baseline(JsonlRecorder(baseline_path), client)
     run_after(JsonlRecorder(after_path), client)
 

@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 
 from gate.enums import GATE_AFTER_LEVEL, MAX_HINT_LEVEL, GateState, HintErrorCode
 from gate.errors import HintError
+from gate.generator import generate_hint
 from gate.hints import hint_for_level, load_hint_material
 from gate.models import GateSubmission, GateView, HintOutcome
 from gate.safety import guarded_hint
@@ -44,7 +45,7 @@ def _turn_row(
     conn: sqlite3.Connection, turn_id: str, student_id: str
 ) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT turn_id, student_id, status FROM turns "
+        "SELECT turn_id, student_id, status, topic FROM turns "
         "WHERE turn_id = ? AND student_id = ?",
         (turn_id, student_id),
     ).fetchone()
@@ -114,9 +115,15 @@ def request_hint(
         level = shown + 1
         material = load_hint_material()
         order_no = _current_order_no(conn, turn_id)
-        guarded = guarded_hint(
-            hint_for_level(material, level), material.fallback_hint
+        # 模型只负责措辞：没配模型/调用失败都回落静态文案，安全闸照跑。
+        generated = generate_hint(
+            topic=str(row["topic"]) if "topic" in row.keys() else None,
+            node_ref=node_ref,
+            level=level,
+            material=material,
         )
+        candidate = generated if generated is not None else hint_for_level(material, level)
+        guarded = guarded_hint(candidate, material.fallback_hint)
 
         if guarded.rejected_reason is not None:
             append_event_in_txn(
