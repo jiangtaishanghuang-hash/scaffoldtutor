@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import sqlite3
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -67,6 +68,7 @@ from plan.generation import GENERATION_ERROR_MESSAGES, GenerationErrorCode
 from plan.generator import GenerationError, GenerationRequest, generate_plan
 from plan_version import service
 from plan_version import store as plan_version_store
+from plan_version.content import WHITELIST_ENV
 from plan_version.enums import ContentState, PlanVersionSource, PlanVersionStatus
 from plan_version.errors import PlanVersionError, PlanVersionErrorCode, TurnAbsentError
 from scheduler.engine import create_turn as create_turn_in_state_machine
@@ -131,6 +133,22 @@ def _immediate_txn(conn: sqlite3.Connection) -> Iterator[None]:
         if owns and conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+
+
+def _generation_whitelist(provided: list[str] | None) -> frozenset[str] | None:
+    """请求没给白名单时退回课程配置（PLAN_NODE_WHITELIST，逗号分隔）。
+
+    白名单是"允许被引用的知识点"清单，属于课程配置而不是学生的自由输入；
+    两边都没有就保持 422 PLAN_WHITELIST_MISSING，由前端给出配置指引，
+    而不是让模型先产出再被校验器拦掉（那样白烧一次调用）。
+    """
+    if provided:
+        return frozenset(provided)
+    configured = os.environ.get(WHITELIST_ENV, "")
+    items = frozenset(
+        item.strip() for item in configured.split(",") if item.strip()
+    )
+    return items or None
 
 
 def _map_generation_error(error: GenerationError) -> ApiError:
@@ -528,7 +546,7 @@ def generate_turn_plan(
         turn_id=turn_id,
         student_id=principal.user_id,
         goal=payload.goal,
-        whitelist=None if payload.whitelist is None else frozenset(payload.whitelist),
+        whitelist=_generation_whitelist(payload.whitelist),
     )
     outcome = generate_plan(request, model_client=_get_model_client())
 

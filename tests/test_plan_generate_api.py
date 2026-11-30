@@ -171,6 +171,44 @@ def test_generate_success_returns_201_with_plan(db, monkeypatch) -> None:
     assert _pointer("t-1") == 1
 
 
+def test_generate_uses_env_whitelist_when_request_omits_it(db, monkeypatch) -> None:
+    # 白名单属于课程配置：请求不带时按 PLAN_NODE_WHITELIST 兜底，
+    # 否则学生端"生成计划"永远拿不到 201。
+    monkeypatch.setenv("PLAN_NODE_WHITELIST", " lesson , extra ")
+    _insert_turn("t-1")
+    fake = FakeModelClient([_response()])
+    monkeypatch.setattr(turns_module, "_get_model_client", lambda: fake)
+
+    result = generate_turn_plan(
+        "t-1",
+        PlanGenerateRequest(goal="掌握二次函数"),
+        STUDENT,
+    )
+
+    assert result.plan_version == 1
+    assert result.validated is True
+    assert fake.calls == 1
+
+
+def test_generate_without_whitelist_or_config_reports_422(db, monkeypatch) -> None:
+    monkeypatch.delenv("PLAN_NODE_WHITELIST", raising=False)
+    _insert_turn("t-1")
+    fake = FakeModelClient([_response()])
+    monkeypatch.setattr(turns_module, "_get_model_client", lambda: fake)
+
+    with pytest.raises(ApiError) as exc_info:
+        generate_turn_plan(
+            "t-1",
+            PlanGenerateRequest(goal="掌握二次函数"),
+            STUDENT,
+        )
+
+    assert exc_info.value.status_code == 422
+    assert exc_info.value.code == "PLAN_WHITELIST_MISSING"
+    # 白名单缺失要在调模型之前拦下，避免白烧一次调用。
+    assert fake.calls == 0
+
+
 def test_reject_rejected_when_turn_not_pending_gate(db) -> None:
     _insert_turn("t-1", status="DRAFT", seq=2, plan_version=1)
     _insert_version("t-1", 1)

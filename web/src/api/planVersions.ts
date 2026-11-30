@@ -513,6 +513,60 @@ export async function rollbackPlanVersion(
   }
 }
 
+export interface GeneratedPlan {
+  turnId: string
+  planVersion: number
+  attempts: number
+  nodeCount: number
+  dependencyCount: number
+}
+
+interface GeneratePlanDto {
+  turn_id: string
+  plan_version: number
+  attempts: number
+  validated: boolean
+  plan: {
+    plan_id: string | null
+    nodes: { node_id: string; node_ref: string; title: string }[]
+    dependencies: { from_node: string; to_node: string }[]
+  }
+}
+
+/**
+ * 让后端生成一版计划（走 `plan/generator.py` 的真实模型链路）。
+ * 没配模型时后端回 502 MODEL_UNAVAILABLE，调用方要把这一码翻译成
+ * "未配置模型"的说明而不是通用报错。
+ */
+export async function generatePlan(
+  turnId: string,
+  goal: string
+): Promise<HttpResult<GeneratedPlan>> {
+  const result = await request<GeneratePlanDto>({
+    method: 'POST',
+    path: `/api/turns/${encodeURIComponent(turnId)}/plan/generate`,
+    body: { goal }
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  const data = result.data
+  if (!data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return {
+    ok: true,
+    status: result.status,
+    data: {
+      turnId: data.turn_id,
+      planVersion: data.plan_version,
+      attempts: data.attempts,
+      nodeCount: data.plan.nodes.length,
+      dependencyCount: data.plan.dependencies.length
+    }
+  }
+}
+
 export interface RejectPlanResult {
   turnId: string
   version: number
