@@ -44,9 +44,9 @@ from api.schemas import (
     TurnReplayResponse,
     TurnResponse,
 )
-from api.sse_codec import encode_chunk, encode_done, encode_error
+from api.sse_codec import encode_chunk, encode_done, encode_error, encode_meta
 from agents.schemas import resolve as resolve_schema
-from infra.model_http import OpenAICompatHttpClient
+from infra.model_http import ModelResponse, OpenAICompatHttpClient
 from lightweight.cache import ResultCache
 from lightweight.config import LightweightConfig, load_config, negative_cache_settings
 from lightweight.errors import LightweightError
@@ -962,10 +962,66 @@ def complete_turn_step(
     return _step_progress(turn_id, order_no)
 
 
+STREAM_MODEL_TIMEOUT_S = 20.0
+STREAM_MODEL_MAX_CHARS = 200
+STREAM_MODE_PATTERN = "^(auto|stub)$"
+
+_STREAM_SYSTEM_PROMPT = (
+    "你是 ScaffoldTutor 的课堂助手。用中文回答，控制在 200 字以内，"
+    "先给结论再给一个可执行的下一步；不要罗列与主题无关的内容。"
+)
+
+
+def _stream_messages(topic: str) -> list[dict[str, str]]:
+    """课堂首轮提问：学生刚建了回合，主题就是唯一上下文。"""
+    return [
+        {"role": "system", "content": _STREAM_SYSTEM_PROMPT},
+        {"role": "user", "content": f"学习主题：{topic}"},
+    ]
+
+
+def _split_model_text(response: ModelResponse) -> list[str]:
+    """把非流式回复切成可展示的分片（按行优先，超长再硬切）。"""
+    text = response.text.strip()
+    if not text:
+        return []
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    chunks: list[str] = []
+    for line in lines or [text]:
+        while len(line) > STREAM_MODEL_MAX_CHARS:
+            chunks.append(line[:STREAM_MODEL_MAX_CHARS])
+            line = line[STREAM_MODEL_MAX_CHARS:]
+        chunks.append(line)
+    return chunks
+
+
+def _model_stream_chunks(topic: str) -> tuple[str, list[str]] | None:
+    """尝试调用真实模型；不可用时返回 None，由调用方降级为桩文本。
+
+    刻意在此吞掉所有异常：课堂首屏不允许因为模型故障白屏，降级必须发生在
+    服务端并在 `meta` 帧里标注原因，前端据此显示"桩模式"徽标。
+    """
+    client = OpenAICompatHttpClient()
+    if not client.configured:
+        return None
+    try:
+        response = client.complete(
+            _stream_messages(topic), timeout_s=STREAM_MODEL_TIMEOUT_S
+        )
+    except Exception:  # noqa: BLE001 - 模型故障一律降级，不阻断课堂
+        logger.warning("stream model call failed; falling back to stub", exc_info=True)
+        return None
+    chunks = _split_model_text(response)
+    if not chunks:
+        return None
+    return response.model_id, chunks
+
+
 @router.get("/{turn_id}/stream")
 async def stream_turn(
     turn_id: str,
     principal: Annotated[Principal, Depends(get_principal)],
+    mode: Annotated[str, Query(pattern=STREAM_MODE_PATTERN)] = "auto",
 ) -> StreamingResponse:
     # 同步 sqlite 读放到线程池：async 路由里直接查库会阻塞事件循环，
     # 一个慢查询会拖住同进程内的所有流。
@@ -979,7 +1035,19 @@ async def stream_turn(
 
     async def event_generator() -> AsyncIterator[bytes]:
         try:
-            chunks = build_chunks(topic)
+            resolved = (
+                None
+                if mode == "stub"
+                else await run_in_threadpool(_model_stream_chunks, topic)
+            )
+            if resolved is None:
+                chunks = build_chunks(topic)
+                reason = "stub_requested" if mode == "stub" else "model_unavailable"
+                yield encode_meta({"model_mode": "stub", "reason": reason})
+            else:
+                model_id, chunks = resolved
+                yield encode_meta({"model_mode": "model", "model_id": model_id})
+
             for index, text in enumerate(chunks, start=1):
                 if index == 1:
                     # 首帧立即推送（不 sleep），保证首帧 < 1.5s

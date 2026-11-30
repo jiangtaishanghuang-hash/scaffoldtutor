@@ -512,3 +512,49 @@ export async function rollbackPlanVersion(
     }
   }
 }
+
+export interface RejectPlanResult {
+  turnId: string
+  version: number
+  planStatus: string
+  nextAction: string
+}
+
+interface RejectPlanDto {
+  turn_id: string
+  version: number
+  plan_status: string
+  next_action: string
+}
+
+/**
+ * 学生驳回当前待确认的计划：落一个新版本（PENDING），修订指令进 reason。
+ * 后端只允许在 PENDING_GATE 调用，其余状态是 409。
+ */
+export async function rejectPlan(
+  turnId: string,
+  reason: string
+): Promise<HttpResult<RejectPlanResult>> {
+  const result = await request<RejectPlanDto>({
+    method: 'POST',
+    path: `/api/turns/${encodeURIComponent(turnId)}/plan/reject`,
+    body: { reason }
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  const data = result.data
+  if (!data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return {
+    ok: true,
+    status: result.status,
+    data: {
+      turnId: data.turn_id,
+      version: data.version,
+      planStatus: data.plan_status,
+      nextAction: data.next_action
+    }
+  }
+}

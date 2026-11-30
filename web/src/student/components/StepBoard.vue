@@ -8,6 +8,7 @@ import {
   startTurnStep,
   type TurnStep
 } from '@/api/steps'
+import { rejectPlan } from '@/api/planVersions'
 
 const props = defineProps<{ turnId: string }>()
 
@@ -15,6 +16,7 @@ const steps = ref<TurnStep[]>([])
 const turnStatus = ref('')
 const loading = ref(false)
 const busy = ref(false)
+const rejecting = ref(false)
 const message = ref('')
 
 const STATUS_LABELS: Record<string, string> = {
@@ -44,6 +46,36 @@ const canAct = computed(() => {
 const actionLabel = computed(() =>
   current.value?.status === 'RUNNING' ? '完成本步' : '开始本步'
 )
+
+const canReject = computed(
+  () => turnStatus.value === 'PENDING_GATE' && !rejecting.value
+)
+
+/** 待确认状态下学生可以否掉这一版计划：后端落新版本（PENDING）并记修订指令。 */
+async function onReject(): Promise<void> {
+  if (!canReject.value) {
+    return
+  }
+  const raw = window.prompt('这版计划哪里不合适？写清修订要求（会作为新版本的说明）')
+  if (raw === null) {
+    return
+  }
+  const reason = raw.trim()
+  if (reason === '') {
+    showToast('请写明修订要求')
+    return
+  }
+  rejecting.value = true
+  const result = await rejectPlan(props.turnId, reason)
+  rejecting.value = false
+  if (!result.ok) {
+    showToast(result.error?.message ?? '提交失败，请稍后重试')
+    await load()
+    return
+  }
+  showToast(`已提交修订请求 v${result.data?.version ?? ''}，等待生效`)
+  await load()
+}
 
 async function load(): Promise<void> {
   if (props.turnId === '') {
@@ -84,7 +116,6 @@ async function onAct(): Promise<void> {
 onMounted(() => {
   void load()
 })
-
 watch(
   () => props.turnId,
   () => {
@@ -137,6 +168,22 @@ watch(
     <p v-else-if="steps.length > 0" class="step-board__hint">
       执行图已全部完成。
     </p>
+
+    <section v-if="turnStatus === 'PENDING_GATE'" class="step-board__reject">
+      <p class="step-board__reject-hint">
+        计划停在待确认：不同意就提修订要求，系统会生成新版本，不会直接覆盖这一版。
+      </p>
+      <van-button
+        size="small"
+        round
+        block
+        :loading="rejecting"
+        :disabled="!canReject"
+        @click="onReject"
+      >
+        计划不合适，提修订
+      </van-button>
+    </section>
   </section>
 </template>
 
@@ -210,5 +257,16 @@ watch(
   font-size: 12px;
   line-height: 1.6;
   color: #969799;
+}
+.step-board__reject {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #ebedf0;
+}
+.step-board__reject-hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #ad6800;
 }
 </style>

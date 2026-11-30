@@ -13,6 +13,24 @@ const chunks = ref<string[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 const evaluation = ref<EvaluationSummary | null>(null)
+const modelMode = ref<'model' | 'stub' | null>(null)
+const stubReason = ref('')
+
+const modeText = computed(() => {
+  if (modelMode.value === 'model') {
+    return '真实模型生成'
+  }
+  const reasons: Record<string, string> = {
+    stub_requested: '演示模式（本次强制桩文本）',
+    model_unavailable: '桩模式：未配置模型或不支持，以下为演示文本'
+  }
+  return reasons[stubReason.value] ?? '桩模式：以下为演示文本'
+})
+
+function onMeta(meta: { model_mode: 'model' | 'stub'; reason?: string }): void {
+  modelMode.value = meta.model_mode
+  stubReason.value = meta.reason ?? ''
+}
 
 let controller: AbortController | undefined
 let active = true
@@ -89,7 +107,7 @@ onMounted(() => {
   void loadEvaluation()
   void apiClient.streamTurn(
     id,
-    { onChunk, onDone, onError },
+    { onChunk, onDone, onError, onMeta },
     controller.signal
   )
 })
@@ -106,6 +124,9 @@ onBeforeUnmount(() => {
       <div v-if="loading" class="page__loading">
         <van-loading size="20px" vertical>正在生成</van-loading>
       </div>
+      <p v-if="modelMode" class="page__mode" :class="`page__mode--${modelMode}`">
+        {{ modeText }}
+      </p>
       <p v-for="(text, index) in chunks" :key="index" class="page__chunk">
         {{ text }}
       </p>
@@ -166,6 +187,24 @@ onBeforeUnmount(() => {
   color: #ee0a24;
   background: #fff1f0;
   border-radius: 6px;
+}
+.page__mode {
+  margin: 0;
+  align-self: flex-start;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  border-radius: 999px;
+}
+.page__mode--model {
+  color: #07c160;
+  background: #f0fff5;
+  border: 1px solid #b7ebc6;
+}
+.page__mode--stub {
+  color: #ad6800;
+  background: #fffbe6;
+  border: 1px solid #ffe58f;
 }
 .page__eval {
   padding: 14px;

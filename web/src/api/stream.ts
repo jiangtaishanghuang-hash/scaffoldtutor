@@ -51,6 +51,8 @@ function dispatchFrame(
   }
   if (frame.type === 'chunk') {
     handlers.onChunk(frame)
+  } else if (frame.type === 'meta') {
+    handlers.onMeta?.(frame)
   } else if (frame.type === 'done') {
     handlers.onDone()
   } else {
@@ -184,6 +186,9 @@ function trackHandlers(
     onDone: () => {
       state.sawDone = true
       handlers.onDone()
+    },
+    onMeta: (meta) => {
+      handlers.onMeta?.(meta)
     },
     onError: (error) => {
       state.failed = error

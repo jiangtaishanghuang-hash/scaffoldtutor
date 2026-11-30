@@ -5,6 +5,7 @@ import { showToast } from 'vant'
 import 'vant/es/toast/style'
 import { apiClient } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { rememberTurn } from '@/stores/recentTurns'
 
 const TOPIC_MAX_LENGTH = 500
 
@@ -70,6 +71,7 @@ async function onSubmit(): Promise<void> {
       topic: topic.value.trim()
     })
     if (result.ok && result.data) {
+      rememberTurn(result.data.turnId, topic.value)
       void router.push(`/stream/${result.data.turnId}`)
     } else if (result.status === 401) {
       auth.clear()

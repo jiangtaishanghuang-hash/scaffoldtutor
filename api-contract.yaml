@@ -935,11 +935,23 @@ paths:
       summary: 回合事件流（SSE；FR-E-08 明确不支持 Last-Event-ID 续传）
       parameters:
         - $ref: '#/components/parameters/TurnId'
+        - name: mode
+          in: query
+          required: false
+          description: >
+            auto（默认）在配置了模型时走真实模型，否则降级为桩文本；
+            stub 强制桩文本，用于离线演示与录屏可复现。
+          schema:
+            type: string
+            enum: [auto, stub]
+            default: auto
       responses:
         '200':
           description: >
-            text/event-stream。帧为 chunk / done / error 三种；响应头带
-            `Cache-Control: no-store` 与 `X-Accel-Buffering: no`。
+            text/event-stream。帧为 meta / chunk / done / error 四种：首帧 meta 标注
+            `model_mode`（model 或 stub）与降级原因，前端据此显示产出方徽标；
+            chunk 的 seq 从 1 严格递增。响应头带 `Cache-Control: no-store`
+            与 `X-Accel-Buffering: no`。
           headers:
             Cache-Control:
               schema:

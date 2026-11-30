@@ -81,10 +81,19 @@ export interface StreamError {
   message: string
 }
 
-export type StreamFrame = StreamChunk | StreamDone | StreamError
+export interface StreamMeta {
+  type: 'meta'
+  model_mode: 'model' | 'stub'
+  reason?: string
+  model_id?: string
+}
+
+export type StreamFrame = StreamMeta | StreamChunk | StreamDone | StreamError
 
 export interface StreamHandlers {
   onChunk(chunk: StreamChunk): void
   onDone(): void
   onError(error: NormalizedError): void
+  /** 首帧元信息：产出方是真实模型还是桩文本。缺省时按桩模式处理。 */
+  onMeta?(meta: StreamMeta): void
 }
