@@ -163,13 +163,19 @@ async function onLogout(): Promise<void> {
   border-bottom: 1px solid #ebedf0;
 }
 .teacher-shell__title {
-  margin: 0;
+  width: 100%;
+  max-width: calc(var(--st-content-max) - 64px);
+  margin: 0 auto;
   font-size: 20px;
   font-weight: 600;
   color: #323233;
 }
 .teacher-shell__content {
   flex: 1 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--st-content-max);
+  margin: 0 auto;
   padding: 24px 32px;
   overflow-y: auto;
 }

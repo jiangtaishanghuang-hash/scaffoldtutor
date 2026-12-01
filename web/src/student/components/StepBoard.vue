@@ -345,7 +345,7 @@ watch(
   margin: 0 0 8px;
   font-size: 12px;
   line-height: 1.6;
-  color: #ad6800;
+  color: var(--st-warn);
 }
 .step-board__generate {
   margin-top: 8px;

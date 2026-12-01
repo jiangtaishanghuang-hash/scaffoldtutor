@@ -166,6 +166,7 @@ watch(
         >
           <span class="plan-timeline__seq">#{{ item.seq }}</span>
           <span class="plan-timeline__type">{{ item.typeText }}</span>
+          <span v-if="item.isDivergence" class="plan-timeline__break">断点</span>
           <span class="plan-timeline__flow">
             <template v-if="item.isDivergence">
               {{ item.fromStateText ?? '—' }} → 中断
@@ -245,8 +246,12 @@ watch(
 
 .plan-timeline__reason {
   margin: 0 0 8px;
-  color: #b45309;
+  padding: 6px 10px;
+  color: var(--st-warn);
   font-size: 13px;
+  background: var(--st-warn-soft);
+  border-left: 3px solid var(--st-warn);
+  border-radius: 4px;
 }
 
 .plan-timeline__export {
@@ -281,7 +286,21 @@ watch(
 }
 
 .plan-timeline__item.is-divergence {
-  background: #fef2f2;
+  padding-left: 8px;
+  background: var(--st-danger-soft);
+  border-left: 3px solid var(--st-danger);
+  border-radius: 4px;
+}
+
+.plan-timeline__break {
+  flex: none;
+  align-self: center;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--st-danger);
+  background: #fff;
+  border: 1px solid var(--st-danger);
+  border-radius: 999px;
 }
 
 .plan-timeline__seq {

@@ -485,15 +485,16 @@ onMounted(() => {
 }
 .evaluations__summary-diff {
   margin-left: 8px;
-  color: #1989fa;
+  color: var(--st-brand);
 }
 .evaluations__breaker {
   padding: 12px 14px;
   font-size: 13px;
   line-height: 1.6;
-  color: #ad6800;
-  background: #fffbe6;
-  border: 1px solid #ffe58f;
+  color: var(--st-warn);
+  background: var(--st-warn-soft);
+  border: 1px solid var(--st-warn-border);
+  border-left: 4px solid var(--st-danger);
   border-radius: 8px;
 }
 .evaluations__state {
@@ -567,23 +568,24 @@ onMounted(() => {
 .evaluations__badge {
   padding: 2px 8px;
   font-size: 12px;
-  color: #1989fa;
-  background: #ecf5ff;
+  color: var(--st-brand);
+  background: var(--st-brand-soft);
   border-radius: 10px;
 }
 .evaluations__badge--ok {
-  color: #07c160;
-  background: #e8f8ef;
+  color: var(--st-ok);
+  background: var(--st-ok-soft);
 }
 .evaluations__badge--degraded {
-  color: #ed6a0c;
-  background: #fff7e8;
+  color: var(--st-warn);
+  background: var(--st-warn-soft);
+  border: 1px solid var(--st-warn-border);
 }
 .evaluations__degraded {
   margin: 0 0 6px;
   font-size: 12px;
   line-height: 1.5;
-  color: #ed6a0c;
+  color: var(--st-warn);
 }
 .evaluations__diff {
   margin: 0 0 6px;

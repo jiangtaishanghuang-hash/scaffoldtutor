@@ -1,0 +1,19 @@
+:root {
+  /* 语义色：状态一致性优先于好看。 */
+  --st-bg: #f7f8fa;
+  --st-surface: #ffffff;
+  --st-border: #ebedf0;
+  --st-text: #323233;
+  --st-text-sub: #969799;
+  --st-brand: #1989fa;
+  --st-brand-soft: #ecf5ff;
+  --st-ok: #047857;
+  --st-ok-soft: #ecfdf5;
+  --st-warn: #ad6800;
+  --st-warn-soft: #fffbe6;
+  --st-warn-border: #ffe58f;
+  --st-danger: #b91c1c;
+  --st-danger-soft: #fef2f2;
+  /* 桌面版心：教师端内容不无限拉宽。 */
+  --st-content-max: 1240px;
+}

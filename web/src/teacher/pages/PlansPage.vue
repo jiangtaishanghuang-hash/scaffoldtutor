@@ -446,6 +446,11 @@ onMounted(() => {
   gap: 16px;
   align-items: start;
 }
+@media (max-width: 1180px) {
+  .plans__grid {
+    grid-template-columns: 1fr;
+  }
+}
 .plans__panel {
   padding: 20px;
   background: #fff;
