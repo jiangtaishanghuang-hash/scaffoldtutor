@@ -39,3 +39,9 @@ dsh-session-*.zip
 .pytest-shim/
 .pytest-full-before.txt
 .pytest-out.txt
+
+# 一次性探针与临时输出（2026-12-02 清理）
+/probe_x/
+/probe_y/
+/out*.txt
+/.junit-*.xml

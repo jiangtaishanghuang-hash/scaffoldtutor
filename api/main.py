@@ -41,8 +41,14 @@ def configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
-    load_auth_config()
+    auth_config = load_auth_config()
     logger.info("startup: auth configuration validated")
+    if not auth_config.cookie_secure:
+        logger.warning(
+            "startup: AUTH_COOKIE_SECURE=0 — session cookie travels over plain "
+            "HTTP; only acceptable for the local demo. Set AUTH_COOKIE_SECURE=1 "
+            "whenever the service is served over HTTPS."
+        )
     try:
         routing = RoutingConfig.load()
         unset_tiers = sorted(
