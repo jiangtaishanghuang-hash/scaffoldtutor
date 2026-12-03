@@ -28,6 +28,7 @@ TARGETS = (
     "plan_version",
     "pathplan",
     "progress",
+    "reports",
     "scheduler",
     "submissions",
 )

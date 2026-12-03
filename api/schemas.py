@@ -835,3 +835,41 @@ class TrendResponse(BaseModel):
     end_day: str
     points: list[TrendPointView] = Field(default_factory=list)
     totals: TrendTotalsView
+
+
+class StudentReportView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str
+    display_name: str
+    turns: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    hints: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    rejected: int = Field(ge=0)
+    submissions: int = Field(ge=0)
+    assessments: int = Field(ge=0)
+    last_activity: str | None = None
+
+
+class ClassReportResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str
+    days: int = Field(ge=1, le=30)
+    start_date: str
+    end_date: str
+    student_count: int = Field(ge=0)
+    active_students: int = Field(ge=0)
+    turns: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    hints: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    rejected: int = Field(ge=0)
+    submissions: int = Field(ge=0)
+    assessments: int = Field(ge=0)
+    degraded_evaluations: int = Field(ge=0)
+    confirmed_evaluations: int = Field(ge=0)
+    mean_abs_diff: float | None = None
+    hit_rate: float | None = None
+    students: list[StudentReportView] = Field(default_factory=list)

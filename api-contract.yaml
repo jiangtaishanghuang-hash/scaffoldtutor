@@ -1296,6 +1296,43 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /api/classes/{class_id}/report:
+    get:
+      operationId: getClassReport
+      tags: [reports]
+      summary: 班级周报（只数事件，不推断进步）
+      description: >
+        按 UTC 日期窗口统计本班活动：完成步数、提示、未通过、驳回、提交物、前测与批改差异率。
+        窗口右端取该班最后一条事件所在日（不取 now），因此同一份数据任何时候打开都是同一张表；
+        没有事件时返回"今天"的空报告。只读，不落表。
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 7
+      responses:
+        '200':
+          description: 班级汇总与逐学生计数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassReportResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/evaluations/{evaluation_id}/confirm:
     post:
       operationId: confirmEvaluation
@@ -3596,6 +3633,94 @@ components:
             $ref: '#/components/schemas/TrendPointView'
         totals:
           $ref: '#/components/schemas/TrendTotalsView'
+
+    StudentReportView:
+      type: object
+      required: [student_id, display_name, turns, completed, hints, failed, rejected, submissions, assessments]
+      properties:
+        student_id:
+          type: string
+        display_name:
+          type: string
+        turns:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        hints:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+        submissions:
+          type: integer
+          minimum: 0
+        assessments:
+          type: integer
+          minimum: 0
+        last_activity:
+          type: [string, 'null']
+
+    ClassReportResponse:
+      type: object
+      required: [class_id, days, start_date, end_date, student_count, active_students, turns, completed, hints, failed, rejected, submissions, assessments, degraded_evaluations, confirmed_evaluations]
+      properties:
+        class_id:
+          type: string
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        start_date:
+          type: string
+        end_date:
+          type: string
+        student_count:
+          type: integer
+          minimum: 0
+        active_students:
+          type: integer
+          minimum: 0
+        turns:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        hints:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+        submissions:
+          type: integer
+          minimum: 0
+        assessments:
+          type: integer
+          minimum: 0
+        degraded_evaluations:
+          type: integer
+          minimum: 0
+        confirmed_evaluations:
+          type: integer
+          minimum: 0
+        mean_abs_diff:
+          type: [number, 'null']
+        hit_rate:
+          type: [number, 'null']
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentReportView'
 
     SubmissionCreateRequest:
       type: object
