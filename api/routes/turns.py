@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Path as PathParam, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -65,7 +65,12 @@ from lightweight.stream import (
 )
 from models import TurnStatus
 from plan.generation import GENERATION_ERROR_MESSAGES, GenerationErrorCode
-from plan.generator import GenerationError, GenerationRequest, generate_plan
+from plan.generator import (
+    GenerationError,
+    GenerationRequest,
+    generate_plan,
+    generate_plan_from_materials,
+)
 from plan_version import service
 from plan_version import store as plan_version_store
 from plan_version.content import WHITELIST_ENV
@@ -542,13 +547,36 @@ def generate_turn_plan(
         _log_turn_miss(turn_id, principal)
         raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
 
+    materials = [
+        (item.node_ref.strip(), item.title.strip())
+        for item in (payload.materials or [])
+    ]
     request = GenerationRequest(
         turn_id=turn_id,
         student_id=principal.user_id,
         goal=payload.goal,
-        whitelist=_generation_whitelist(payload.whitelist),
+        # 资料模式下白名单默认就是资料里的知识点：学生贴了什么，就只允许
+        # 生成什么，校验器仍然独立把关。
+        whitelist=_generation_whitelist(
+            payload.whitelist
+            or ([ref for ref, _ in materials] if materials else None)
+        ),
     )
+    plan_source: Literal["model", "materials"] = "model"
     outcome = generate_plan(request, model_client=_get_model_client())
+
+    # 模型不可用但给了课程资料：按资料顺序生成线性计划。降级是显式的，
+    # 响应里 plan_source=materials，前端据此标注"演示模式"。
+    if (
+        not outcome.ok
+        and materials
+        and outcome.error is not None
+        and outcome.error.code is GenerationErrorCode.MODEL_UNAVAILABLE
+    ):
+        fallback = generate_plan_from_materials(request, materials)
+        if fallback.ok:
+            outcome = fallback
+            plan_source = "materials"
 
     if not outcome.ok:
         assert outcome.error is not None
@@ -588,6 +616,7 @@ def generate_turn_plan(
         plan_version=int(plan_version),
         attempts=outcome.attempts_used,
         validated=True,
+        plan_source=plan_source,
         plan=CurrentPlanBody(
             plan_id=dumped.get("plan_id"),
             nodes=list(dumped.get("nodes") or []),

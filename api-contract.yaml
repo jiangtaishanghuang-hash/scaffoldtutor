@@ -2339,6 +2339,19 @@ components:
           type: [string, 'null']
         applied_at:
           type: [string, 'null']
+    PlanMaterialItem:
+      type: object
+      required: [node_ref, title]
+      additionalProperties: false
+      properties:
+        node_ref:
+          type: string
+          minLength: 1
+          maxLength: 64
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
     PlanGenerateRequest:
       type: object
       required: [goal]
@@ -2354,6 +2367,11 @@ components:
             type: string
             minLength: 1
           uniqueItems: true
+        materials:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/PlanMaterialItem'
     PlanGenerateResponse:
       type: object
       required: [turn_id, plan_version, attempts, validated, plan]
@@ -2370,6 +2388,9 @@ components:
           maximum: 2
         validated:
           type: boolean
+        plan_source:
+          type: string
+          enum: [model, materials]
         plan:
           $ref: '#/components/schemas/CurrentPlanBody'
     PlanRejectRequest:

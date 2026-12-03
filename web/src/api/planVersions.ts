@@ -513,12 +513,18 @@ export async function rollbackPlanVersion(
   }
 }
 
+export interface PlanMaterial {
+  nodeRef: string
+  title: string
+}
+
 export interface GeneratedPlan {
   turnId: string
   planVersion: number
   attempts: number
   nodeCount: number
   dependencyCount: number
+  planSource: 'model' | 'materials'
 }
 
 interface GeneratePlanDto {
@@ -526,6 +532,7 @@ interface GeneratePlanDto {
   plan_version: number
   attempts: number
   validated: boolean
+  plan_source?: 'model' | 'materials'
   plan: {
     plan_id: string | null
     nodes: { node_id: string; node_ref: string; title: string }[]
@@ -534,18 +541,27 @@ interface GeneratePlanDto {
 }
 
 /**
- * 让后端生成一版计划（走 `plan/generator.py` 的真实模型链路）。
- * 没配模型时后端回 502 MODEL_UNAVAILABLE，调用方要把这一码翻译成
- * "未配置模型"的说明而不是通用报错。
+ * 让后端生成一版计划。
+ *
+ * 传 `materials` 时后端多一条不依赖模型密钥的路径：模型可用就由模型排布，
+ * 不可用则按资料顺序生成线性计划，响应 `plan_source === 'materials'`。
  */
 export async function generatePlan(
   turnId: string,
-  goal: string
+  goal: string,
+  materials?: PlanMaterial[]
 ): Promise<HttpResult<GeneratedPlan>> {
+  const body: Record<string, unknown> = { goal }
+  if (materials !== undefined && materials.length > 0) {
+    body.materials = materials.map((item) => ({
+      node_ref: item.nodeRef,
+      title: item.title
+    }))
+  }
   const result = await request<GeneratePlanDto>({
     method: 'POST',
     path: `/api/turns/${encodeURIComponent(turnId)}/plan/generate`,
-    body: { goal }
+    body
   })
   if (!result.ok) {
     return { ok: false, status: result.status, error: result.error }
@@ -562,7 +578,8 @@ export async function generatePlan(
       planVersion: data.plan_version,
       attempts: data.attempts,
       nodeCount: data.plan.nodes.length,
-      dependencyCount: data.plan.dependencies.length
+      dependencyCount: data.plan.dependencies.length,
+      planSource: data.plan_source === 'materials' ? 'materials' : 'model'
     }
   }
 }

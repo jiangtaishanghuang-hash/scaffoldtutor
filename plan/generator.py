@@ -7,7 +7,7 @@ import socket
 import sqlite3
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
@@ -31,7 +31,7 @@ from plan.model_client import (
 )
 from plan.output_parser import OutputParseError, derive_plan_id, parse_model_output
 from plan.preview import PlanPreview, build_preview
-from plan.schema import Plan
+from plan.schema import Dependency, Plan, PlanNode
 from plan.validator import ValidatorConfigError, validate_plan
 from scheduler.engine import apply_event
 from scheduler.enums import SchedulerErrorCode, TurnEvent
@@ -293,6 +293,176 @@ def _derive_event_id(plan_id: str) -> str:
     key = f"{plan_id}|{PLAN_VERSION_INITIAL}|{TurnEvent.PLAN_VALIDATED.value}"
     return "ev-" + uuid.uuid5(uuid.NAMESPACE_URL, key).hex
 
+
+def _publish_plan(
+    *,
+    task_id: str,
+    request: GenerationRequest,
+    snapshot: TurnSnapshot,
+    plan: Plan,
+    submitter: Callable[..., ApplyResult],
+    attempt_no: int,
+    persisted: bool,
+) -> GenerationOutcome:
+    """把已验证的计划落成事件、推进回合状态。
+
+    模型路径与「课程资料」路径共用这一段：两条路径唯一的差别是计划从哪
+    来，落库与状态迁移必须完全一致，否则回放会看到两种不同的历史。
+    """
+    preview = build_preview(plan, attempt_no)
+    event_id = _derive_event_id(plan.plan_id)
+    payload = {
+        "plan_id": plan.plan_id,
+        "plan_version": PLAN_VERSION_INITIAL,
+        # 计划内容与事件同批落库：计划版本材料化成执行图（steps）时
+        # 只认这份内容，不再回头调用模型。
+        "nodes": [node.model_dump() for node in plan.nodes],
+        "dependencies": [
+            dependency.model_dump() for dependency in plan.dependencies
+        ],
+    }
+    try:
+        applied = submitter(
+            request.turn_id,
+            TurnEvent.PLAN_VALIDATED,
+            payload,
+            expected_seq=snapshot.seq,
+            event_id=event_id,
+        )
+    except SchedulerError as exc:
+        if exc.code in (
+            SchedulerErrorCode.STORAGE_UNAVAILABLE,
+            SchedulerErrorCode.STATE_INCONSISTENT,
+        ):
+            error = _error(
+                GenerationErrorCode.STORAGE_UNAVAILABLE,
+                secondary_code=exc.code.value,
+            )
+        else:
+            error = _error(
+                GenerationErrorCode.PLAN_EVENT_REJECTED,
+                secondary_code=exc.code.value,
+                validated_plan_id=plan.plan_id,
+            )
+        return GenerationOutcome(
+            ok=False,
+            task_id=task_id,
+            attempts_used=attempt_no,
+            plan=None,
+            preview=preview,
+            error=error,
+            event_applied=False,
+            event_idempotent=False,
+            turn_state=None,
+            attempts_persisted=persisted,
+        )
+
+    return GenerationOutcome(
+        ok=True,
+        task_id=task_id,
+        attempts_used=attempt_no,
+        plan=plan,
+        preview=preview,
+        error=None,
+        event_applied=True,
+        event_idempotent=not applied.applied,
+        turn_state=applied.state,
+        attempts_persisted=persisted,
+    )
+
+
+MATERIALS_MAX_NODES = 12
+
+
+def build_plan_from_materials(
+    *,
+    turn_id: str,
+    goal: str,
+    materials: Sequence[tuple[str, str]],
+    whitelist: frozenset[str],
+) -> Plan:
+    """按教师/学生贴进来的资料顺序生成线性计划。
+
+    「资料 → 计划」不调用模型：节点就是资料里的知识点，依赖按粘贴顺序串
+    成链。这样演示不依赖模型密钥，而校验、版本、门禁、执行图全部照旧；
+    一旦配置了模型，路由会优先走模型路径，这份线性计划只作为降级出口。
+    """
+    nodes = [
+        PlanNode(node_id=f"n{index}", node_ref=ref, title=title)
+        for index, (ref, title) in enumerate(materials, start=1)
+    ]
+    dependencies = [
+        Dependency(from_node=f"n{index}", to_node=f"n{index + 1}")
+        for index in range(1, len(nodes))
+    ]
+    return Plan(
+        plan_id=derive_plan_id(turn_id, goal, whitelist, PLAN_VERSION_INITIAL),
+        nodes=nodes,
+        dependencies=dependencies,
+    )
+
+
+def generate_plan_from_materials(
+    request: GenerationRequest,
+    materials: Sequence[tuple[str, str]],
+    *,
+    turn_reader: Callable[[str], TurnSnapshot | None] | None = None,
+    event_submitter: Callable[..., ApplyResult] | None = None,
+) -> GenerationOutcome:
+    """不调用模型的计划生成：用于资料模式与模型不可用时的降级。"""
+    task_id = str(uuid.uuid4())
+    reader = turn_reader if turn_reader is not None else _read_turn_snapshot
+    submitter = event_submitter if event_submitter is not None else apply_event
+
+    snapshot, whitelist, guard_error = _run_guards(request, reader)
+    if guard_error is not None:
+        return _failure(task_id, 0, guard_error, True)
+
+    assert snapshot is not None and whitelist is not None
+
+    plan = build_plan_from_materials(
+        turn_id=request.turn_id,
+        goal=request.goal,
+        materials=materials,
+        whitelist=whitelist,
+    )
+    try:
+        validation = validate_plan(plan.model_dump(), set(whitelist))
+    except ValidatorConfigError:
+        return _failure(
+            task_id,
+            1,
+            _error(GenerationErrorCode.PLAN_WHITELIST_MISSING),
+            True,
+        )
+
+    if not validation.ok or validation.plan is None:
+        validation_error = validation.error
+        return _failure(
+            task_id,
+            1,
+            _error(
+                GenerationErrorCode.PLAN_INVALID,
+                secondary_code=validation_error.code.value
+                if validation_error is not None
+                else None,
+                location=validation_error.location
+                if validation_error is not None
+                else None,
+            ),
+            True,
+        )
+
+    return _publish_plan(
+        task_id=task_id,
+        request=request,
+        snapshot=snapshot,
+        plan=validation.plan,
+        submitter=submitter,
+        attempt_no=1,
+        persisted=True,
+    )
+
 def generate_plan(
     request: GenerationRequest,
     *,
@@ -444,65 +614,14 @@ def generate_plan(
         attempts_used = attempt_no
 
         if plan is not None:
-            preview = build_preview(plan, attempt_no)
-            event_id = _derive_event_id(plan.plan_id)
-            payload = {
-                "plan_id": plan.plan_id,
-                "plan_version": PLAN_VERSION_INITIAL,
-                # 计划内容与事件同批落库：计划版本材料化成执行图（steps）时
-                # 只认这份内容，不再回头调用模型。
-                "nodes": [node.model_dump() for node in plan.nodes],
-                "dependencies": [
-                    dependency.model_dump() for dependency in plan.dependencies
-                ],
-            }
-            try:
-                applied = submitter(
-                    request.turn_id,
-                    TurnEvent.PLAN_VALIDATED,
-                    payload,
-                    expected_seq=snapshot.seq,
-                    event_id=event_id,
-                )
-            except SchedulerError as exc:
-                if exc.code in (
-                    SchedulerErrorCode.STORAGE_UNAVAILABLE,
-                    SchedulerErrorCode.STATE_INCONSISTENT,
-                ):
-                    error = _error(
-                        GenerationErrorCode.STORAGE_UNAVAILABLE,
-                        secondary_code=exc.code.value,
-                    )
-                else:
-                    error = _error(
-                        GenerationErrorCode.PLAN_EVENT_REJECTED,
-                        secondary_code=exc.code.value,
-                        validated_plan_id=plan.plan_id,
-                    )
-                return GenerationOutcome(
-                    ok=False,
-                    task_id=task_id,
-                    attempts_used=attempt_no,
-                    plan=None,
-                    preview=preview,
-                    error=error,
-                    event_applied=False,
-                    event_idempotent=False,
-                    turn_state=None,
-                    attempts_persisted=persisted,
-                )
-
-            return GenerationOutcome(
-                ok=True,
+            return _publish_plan(
                 task_id=task_id,
-                attempts_used=attempt_no,
+                request=request,
+                snapshot=snapshot,
                 plan=plan,
-                preview=preview,
-                error=None,
-                event_applied=True,
-                event_idempotent=not applied.applied,
-                turn_state=applied.state,
-                attempts_persisted=persisted,
+                submitter=submitter,
+                attempt_no=attempt_no,
+                persisted=persisted,
             )
 
         assert failure is not None
@@ -553,5 +672,7 @@ __all__ = [
     "PLAN_MODEL_MAX_TOKENS",
     "PlanModelClient",
     "TurnSnapshot",
+    "build_plan_from_materials",
     "generate_plan",
+    "generate_plan_from_materials",
 ]

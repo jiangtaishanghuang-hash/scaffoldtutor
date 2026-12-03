@@ -216,11 +216,23 @@ class CurrentPlanResponse(BaseModel):
     applied_at: str | None = None
 
 
+class PlanMaterialItem(BaseModel):
+    """课程资料里的一行知识点（教师/学生粘贴，格式 node_ref | 名称）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+
+
 class PlanGenerateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     goal: str = Field(min_length=1, max_length=2000)
     whitelist: list[str] | None = None
+    # 课程资料：给了就允许「资料 → 线性计划」这条不依赖模型密钥的路径，
+    # 模型不可用时自动降级到这里（响应 plan_source 标注来源）。
+    materials: list[PlanMaterialItem] | None = Field(default=None, max_length=12)
 
 
 class PlanGenerateResponse(BaseModel):
@@ -230,6 +242,8 @@ class PlanGenerateResponse(BaseModel):
     plan_version: int = Field(ge=1)
     attempts: int = Field(ge=1, le=2)
     validated: bool
+    # model = 模型生成；materials = 按课程资料顺序生成（未调用模型）
+    plan_source: Literal["model", "materials"] = "model"
     plan: CurrentPlanBody
 
 
