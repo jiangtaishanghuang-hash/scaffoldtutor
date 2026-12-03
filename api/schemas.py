@@ -791,3 +791,29 @@ class KnowledgeMapResponse(BaseModel):
     nodes: list[KnowledgeMapNodeView] = Field(default_factory=list)
     edges: list[KnowledgeMapEdgeView] = Field(default_factory=list)
     total: int
+
+
+class TrendPointView(BaseModel):
+    day: str
+    hints: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    submissions: int = Field(ge=0)
+    rejected: int = Field(ge=0)
+
+
+class TrendTotalsView(BaseModel):
+    hints: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    submissions: int = Field(ge=0)
+    rejected: int = Field(ge=0)
+
+
+class TrendResponse(BaseModel):
+    turn_id: str
+    days: int = Field(ge=1, le=60)
+    start_day: str
+    end_day: str
+    points: list[TrendPointView] = Field(default_factory=list)
+    totals: TrendTotalsView

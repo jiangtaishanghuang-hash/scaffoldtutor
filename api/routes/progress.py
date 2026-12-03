@@ -9,13 +9,19 @@ from __future__ import annotations
 import sqlite3
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 
 from api.auth.dependencies import get_principal
 from api.auth.models import Principal, Role
 from api.db import get_connection
 from api.errors import ApiError
-from api.schemas import ProgressNodeView, ProgressResponse
+from api.schemas import (
+    ProgressNodeView,
+    ProgressResponse,
+    TrendPointView,
+    TrendResponse,
+    TrendTotalsView,
+)
 from progress import service
 
 router = APIRouter(prefix="/api/turns", tags=["progress"])
@@ -75,3 +81,43 @@ def get_progress(
         for node in summary.nodes
     ]
     return ProgressResponse(turn_id=summary.turn_id, nodes=nodes, total=len(nodes))
+
+
+@router.get("/{turn_id}/trend", response_model=TrendResponse)
+def get_trend(
+    turn_id: TurnId,
+    days: Annotated[int, Query(ge=1, le=60)] = 14,
+    principal: Principal = Depends(get_principal),
+) -> TrendResponse:
+    conn = get_connection()
+    try:
+        _require_access(conn, turn_id, principal)
+        data = service.load_trend(conn, turn_id, days)
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "trend unavailable") from exc
+    finally:
+        conn.close()
+    return TrendResponse(
+        turn_id=data.turn_id,
+        days=data.days,
+        start_day=data.start_day,
+        end_day=data.end_day,
+        points=[
+            TrendPointView(
+                day=point.day,
+                hints=point.hints,
+                failed=point.failed,
+                completed=point.completed,
+                submissions=point.submissions,
+                rejected=point.rejected,
+            )
+            for point in data.points
+        ],
+        totals=TrendTotalsView(
+            hints=data.totals.hints,
+            failed=data.totals.failed,
+            completed=data.totals.completed,
+            submissions=data.totals.submissions,
+            rejected=data.totals.rejected,
+        ),
+    )

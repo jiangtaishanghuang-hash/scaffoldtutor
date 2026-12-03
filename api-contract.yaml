@@ -894,6 +894,39 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/trend:
+    get:
+      operationId: getTurnTrend
+      tags: [progress]
+      summary: 最近 N 天的学习节奏（只从事件流数数）
+      description: >
+        按 UTC 日期分桶统计 HINT_SHOWN / STEP_FAILED / STEP_COMPLETED / WORK_SUBMITTED /
+        GATE_REJECTED 的条数；窗口右端取最后一条事件所在日（不取 now），
+        因此同一段事件在任何时刻统计都得到同一结果。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
+            default: 14
+      responses:
+        '200':
+          description: 逐日计数与区间合计
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrendResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/path/map:
     get:
       operationId: getKnowledgeMap
@@ -3419,6 +3452,69 @@ components:
             $ref: '#/components/schemas/KnowledgeMapEdgeView'
         total:
           type: integer
+
+    TrendPointView:
+      type: object
+      required: [day, hints, failed, completed, submissions, rejected]
+      properties:
+        day:
+          type: string
+        hints:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        submissions:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+
+    TrendTotalsView:
+      type: object
+      required: [hints, failed, completed, submissions, rejected]
+      properties:
+        hints:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        submissions:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+
+    TrendResponse:
+      type: object
+      required: [turn_id, days, start_day, end_day, totals]
+      properties:
+        turn_id:
+          type: string
+        days:
+          type: integer
+          minimum: 1
+          maximum: 60
+        start_day:
+          type: string
+        end_day:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPointView'
+        totals:
+          $ref: '#/components/schemas/TrendTotalsView'
 
     SubmissionCreateRequest:
       type: object

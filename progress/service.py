@@ -19,6 +19,7 @@ import json
 import sqlite3
 from typing import Any
 
+from progress import trend
 from progress.enums import (
     FAILED_DOWNGRADE_THRESHOLD,
     HINT_DOWNGRADE_THRESHOLD,
@@ -245,3 +246,18 @@ def _level_for(
     if submissions > 0 or assessment == "unknown":
         return ProgressLevel.IN_PROGRESS
     return ProgressLevel.INSUFFICIENT
+
+
+def load_trend(
+    conn: sqlite3.Connection, turn_id: str, days: int = trend.DEFAULT_TREND_DAYS
+) -> trend.Trend:
+    """最近 N 天的事件计数；只读、可复算，不做归属校验。"""
+    rows = conn.execute(
+        "SELECT type, created_at FROM events WHERE turn_id = ? ORDER BY seq",
+        (turn_id,),
+    ).fetchall()
+    return trend.build_trend(
+        [(str(row["type"]), str(row["created_at"])) for row in rows],
+        turn_id=turn_id,
+        days=days,
+    )
