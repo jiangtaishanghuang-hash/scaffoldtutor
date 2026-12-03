@@ -135,3 +135,20 @@ def mark_decided(
         (state, decided_by, decided_at, note, adjustment_id),
     )
     return get_adjustment(conn, adjustment_id)
+
+
+def get_by_version(
+    conn: sqlite3.Connection, turn_id: str, version: int
+) -> PathAdjustmentRow | None:
+    row = conn.execute(
+        f"SELECT {_COLUMNS} FROM path_adjustments WHERE turn_id = ? AND version = ?",
+        (turn_id, version),
+    ).fetchone()
+    return None if row is None else _to_row(row)
+
+
+def latest_versions(
+    conn: sqlite3.Connection, turn_id: str
+) -> list[PathAdjustmentRow]:
+    """按版本倒序，最多两条：差异只需要"这一版 vs 上一版"。"""
+    return list_for_turn(conn, turn_id)[:2]

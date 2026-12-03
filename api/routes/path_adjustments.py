@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 
 from api.auth.dependencies import get_principal, require_teacher
 from api.auth.models import Principal, Role
@@ -19,7 +19,9 @@ from api.schemas import (
     PathActionView,
     PathAdjustmentListResponse,
     PathAdjustmentView,
+    PathChangeView,
     PathDecisionRequest,
+    PathDiffResponse,
 )
 from pathplan import service
 from pathplan.errors import PathError
@@ -102,6 +104,47 @@ def list_adjustments(
         conn.close()
     items = [_view(row) for row in rows]
     return PathAdjustmentListResponse(items=items, total=len(items))
+
+
+@router.get("/{turn_id}/path/adjustments/diff", response_model=PathDiffResponse)
+def diff_adjustments(
+    turn_id: TurnId,
+    from_version: Annotated[int | None, Query(ge=1)] = None,
+    to_version: Annotated[int | None, Query(ge=1)] = None,
+    principal: Principal = Depends(get_principal),
+) -> PathDiffResponse:
+    conn = get_connection()
+    try:
+        result = service.compare_versions(
+            conn,
+            turn_id=turn_id,
+            actor_id=principal.user_id,
+            is_student=principal.role is Role.STUDENT,
+            from_version=from_version,
+            to_version=to_version,
+        )
+    except PathError as exc:
+        raise _api_error(exc) from exc
+    finally:
+        conn.close()
+    return PathDiffResponse(
+        turn_id=turn_id,
+        from_version=result.from_version,
+        to_version=result.to_version,
+        changes=[
+            PathChangeView(
+                node_ref=change.node_ref,
+                title=change.title,
+                from_action=change.from_action,
+                to_action=change.to_action,
+                change=change.change,
+                from_reason=change.from_reason,
+                to_reason=change.to_reason,
+            )
+            for change in result.changes
+        ],
+        changed_count=len(result.changes),
+    )
 
 
 @decisions_router.post(

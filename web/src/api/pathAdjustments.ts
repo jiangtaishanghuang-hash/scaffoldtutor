@@ -163,3 +163,90 @@ export async function decidePathAdjustment(
   }
   return { ok: true, status: result.status, data: toPathAdjustment(result.data) }
 }
+
+export type PathChangeKind = 'added' | 'removed' | 'changed'
+
+export interface PathChange {
+  nodeRef: string
+  title: string | null
+  fromAction: PathActionKind | null
+  toAction: PathActionKind | null
+  change: PathChangeKind
+  fromReason: string | null
+  toReason: string | null
+}
+
+export interface PathDiff {
+  turnId: string
+  fromVersion: number
+  toVersion: number
+  changes: PathChange[]
+  changedCount: number
+}
+
+interface PathChangeDto {
+  node_ref: string
+  title: string | null
+  from_action: string | null
+  to_action: string | null
+  change: string
+  from_reason: string | null
+  to_reason: string | null
+}
+
+interface PathDiffDto {
+  turn_id: string
+  from_version: number
+  to_version: number
+  changes: PathChangeDto[]
+  changed_count: number
+}
+
+const CHANGES: PathChangeKind[] = ['added', 'removed', 'changed']
+
+function asChangeKind(value: string): PathChangeKind {
+  return (CHANGES as string[]).includes(value) ? (value as PathChangeKind) : 'changed'
+}
+
+export function toPathDiff(dto: PathDiffDto): PathDiff {
+  return {
+    turnId: dto.turn_id,
+    fromVersion: dto.from_version,
+    toVersion: dto.to_version,
+    changes: dto.changes.map((item) => ({
+      nodeRef: item.node_ref,
+      title: item.title,
+      fromAction: item.from_action === null ? null : asAction(item.from_action),
+      toAction: item.to_action === null ? null : asAction(item.to_action),
+      change: asChangeKind(item.change),
+      fromReason: item.from_reason,
+      toReason: item.to_reason
+    })),
+    changedCount: dto.changed_count
+  }
+}
+
+export async function fetchPathDiff(
+  turnId: string,
+  versions?: { fromVersion?: number; toVersion?: number }
+): Promise<HttpResult<PathDiff>> {
+  const query: string[] = []
+  if (versions?.fromVersion !== undefined) {
+    query.push(`from_version=${versions.fromVersion}`)
+  }
+  if (versions?.toVersion !== undefined) {
+    query.push(`to_version=${versions.toVersion}`)
+  }
+  const suffix = query.length > 0 ? `?${query.join('&')}` : ''
+  const result = await request<PathDiffDto>({
+    path: `/api/turns/${turnId}/path/adjustments/diff${suffix}`,
+    method: 'GET'
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  if (!result.data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return { ok: true, status: result.status, data: toPathDiff(result.data) }
+}

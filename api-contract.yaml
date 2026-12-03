@@ -1005,6 +1005,47 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/path/adjustments/diff:
+    get:
+      operationId: diffPathAdjustments
+      tags: [path]
+      summary: 对比两版路径调整（默认最新两版）
+      description: >
+        只读对比：默认取最新两版，返回动作发生变化的节点（动作相同但理由变化也算变化）。
+        只解释"这次判断和上一次差在哪"，不写事件、不回滚计划。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: from_version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: to_version
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 两个版本之间的变化
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathDiffResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: >
+            回合不存在或无权访问（TURN_NOT_FOUND），或版本不存在、不足两版（ADJUSTMENT_NOT_FOUND）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/path/adjustments/{adjustment_id}/approve:
     post:
       operationId: approvePathAdjustment
@@ -3405,6 +3446,46 @@ components:
         note:
           type: [string, 'null']
           maxLength: 500
+
+    PathChangeView:
+      type: object
+      required: [node_ref, change]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: [string, 'null']
+        from_action:
+          type: [string, 'null']
+          enum: [review, assess, continue, normal, skip, null]
+        to_action:
+          type: [string, 'null']
+          enum: [review, assess, continue, normal, skip, null]
+        change:
+          type: string
+          enum: [added, removed, changed]
+        from_reason:
+          type: [string, 'null']
+        to_reason:
+          type: [string, 'null']
+
+    PathDiffResponse:
+      type: object
+      required: [turn_id, from_version, to_version, changed_count]
+      properties:
+        turn_id:
+          type: string
+        from_version:
+          type: integer
+        to_version:
+          type: integer
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathChangeView'
+        changed_count:
+          type: integer
+          minimum: 0
 
     KnowledgeMapNodeView:
       type: object

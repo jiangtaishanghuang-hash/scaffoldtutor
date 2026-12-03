@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 
 from assessments import rules as rules_module
-from pathplan import planner, store
+from pathplan import diff, planner, store
 from pathplan.enums import PathAdjustmentState, PathErrorCode
 from pathplan.errors import PathError
 from pathplan.models import PathAdjustmentRow
@@ -148,3 +148,69 @@ def list_for_turn(
 
 def rules_available() -> rules_module.PathRules:
     return rules_module.load_rules()
+
+
+def compare_versions(
+    conn: sqlite3.Connection,
+    *,
+    turn_id: str,
+    actor_id: str,
+    is_student: bool,
+    from_version: int | None = None,
+    to_version: int | None = None,
+) -> diff.PathDiff:
+    """默认对比"最新两版"；显式给版本号时按给定版本比。
+
+    只读：不写事件、不改状态——差异本身不是一个具体动作，只是两版判断之间的解释。
+    """
+    try:
+        if is_student:
+            _owned_turn(conn, turn_id, actor_id)
+        else:
+            _class_turn(conn, turn_id, actor_id)
+
+        rows = store.list_for_turn(conn, turn_id)
+        if len(rows) < 2 and (from_version is None or to_version is None):
+            raise PathError(
+                PathErrorCode.ADJUSTMENT_NOT_FOUND, "need at least two versions to compare"
+            )
+        by_version = {row.version: row for row in rows}
+
+        if to_version is None:
+            to_row = rows[0]
+            to_version = to_row.version
+        else:
+            to_row = by_version.get(to_version)
+            if to_row is None:
+                raise PathError(
+                    PathErrorCode.ADJUSTMENT_NOT_FOUND,
+                    f"version {to_version} not found",
+                )
+
+        if from_version is None:
+            older = [row for row in rows if row.version < to_version]
+            if not older:
+                raise PathError(
+                    PathErrorCode.ADJUSTMENT_NOT_FOUND,
+                    "no earlier version to compare",
+                )
+            from_row = older[0]
+            from_version = from_row.version
+        else:
+            from_row = by_version.get(from_version)
+            if from_row is None:
+                raise PathError(
+                    PathErrorCode.ADJUSTMENT_NOT_FOUND,
+                    f"version {from_version} not found",
+                )
+
+        return diff.diff_actions(
+            from_row.actions,
+            to_row.actions,
+            from_version=from_version,
+            to_version=to_version,
+        )
+    except PathError:
+        raise
+    except sqlite3.Error as exc:
+        raise PathError(PathErrorCode.STORAGE_UNAVAILABLE, "path adjustment unavailable") from exc

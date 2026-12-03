@@ -772,6 +772,24 @@ class PathDecisionRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class PathChangeView(BaseModel):
+    node_ref: str
+    title: str | None = None
+    from_action: str | None = None
+    to_action: str | None = None
+    change: str
+    from_reason: str | None = None
+    to_reason: str | None = None
+
+
+class PathDiffResponse(BaseModel):
+    turn_id: str
+    from_version: int
+    to_version: int
+    changes: list[PathChangeView] = Field(default_factory=list)
+    changed_count: int
+
+
 class KnowledgeMapNodeView(BaseModel):
     node_ref: str
     title: str
