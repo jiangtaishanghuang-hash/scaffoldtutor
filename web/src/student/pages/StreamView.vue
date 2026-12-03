@@ -5,6 +5,7 @@ import { apiClient } from '@/api/client'
 import { fetchStudentEvaluation, type EvaluationSummary } from '@/api/evaluations'
 import HintLadder from '@/student/components/HintLadder.vue'
 import StepBoard from '@/student/components/StepBoard.vue'
+import SubmissionBox from '@/student/components/SubmissionBox.vue'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
@@ -133,6 +134,8 @@ onBeforeUnmount(() => {
       <p v-if="errorMessage" class="page__error">{{ errorMessage }}</p>
 
       <StepBoard :turn-id="turnId" />
+
+      <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" />
 
       <section v-if="evaluation" class="page__eval">
         <div class="page__eval-head">

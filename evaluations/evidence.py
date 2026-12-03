@@ -21,18 +21,40 @@ EVIDENCE_EVENT_TYPES: tuple[str, ...] = (
 
 
 def build_catalog(conn: sqlite3.Connection, turn_id: str) -> list[EvidenceRef]:
-    """按 seq / order_no 的稳定顺序生成证据目录（同一回合可复现同一编号）。"""
+    """按 seq / order_no 的稳定顺序生成证据目录（同一回合可复现同一编号）。
+
+    顺序是「提交物 → 步骤 → 过程事件」：学生自己写的东西最具体，
+    批改默认引用目录前几条时才会先引到它。
+    """
     refs: list[EvidenceRef] = []
+    submission_rows = conn.execute(
+        "SELECT submission_id, node_ref, char_count, created_at "
+        "FROM submissions WHERE turn_id = ? ORDER BY created_at, submission_id",
+        (turn_id,),
+    ).fetchall()
+    for index, row in enumerate(submission_rows, start=1):
+        node = str(row["node_ref"] or "未标注节点")
+        refs.append(
+            EvidenceRef(
+                code=f"E{index}",
+                kind="submission",
+                ref_id=str(row["submission_id"]),
+                label=f"提交物 · {node} · {row['char_count']} 字",
+                occurred_at=str(row["created_at"]),
+            )
+        )
+
     step_rows = conn.execute(
         "SELECT step_id, node_ref, status, order_no, created_at "
         "FROM steps WHERE turn_id = ? ORDER BY order_no",
         (turn_id,),
     ).fetchall()
-    for index, row in enumerate(step_rows, start=1):
+    step_start = len(refs)
+    for offset, row in enumerate(step_rows, start=1):
         node = str(row["node_ref"] or "未命名节点")
         refs.append(
             EvidenceRef(
-                code=f"E{index}",
+                code=f"E{step_start + offset}",
                 kind="step",
                 ref_id=str(row["step_id"]),
                 label=f"{node} · {row['status']}",

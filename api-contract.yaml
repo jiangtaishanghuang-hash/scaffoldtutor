@@ -721,6 +721,67 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/submissions:
+    post:
+      operationId: createSubmission
+      tags: [submissions]
+      summary: 学生提交作业/思路（正文进 submissions，事件只留引用）
+      description: >
+        提交物不推进回合状态（WORK_SUBMITTED 是非迁移事件），但会进入证据目录，
+        批改时可以按 E 编号引用"学生自己写的东西"。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmissionCreateRequest'
+      responses:
+        '201':
+          description: 已入库；同事务落一条 WORK_SUBMITTED 事件
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          description: 回合尚未生成计划或已终止，暂不接收提交（TURN_NOT_READY）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    get:
+      operationId: listSubmissions
+      tags: [submissions]
+      summary: 列出回合提交物（学生看自己的，教师看本班）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 按创建时间排序
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/evaluations/draft:
     post:
       operationId: generateEvaluationDraft
@@ -1934,6 +1995,7 @@ components:
             - STEP_FAILED
             - EVALUATION_INVALIDATED
             - HINT_REJECTED
+            - WORK_SUBMITTED
         payload:
           type: object
         seq:
@@ -2810,10 +2872,49 @@ components:
         next_hint_level:
           type: integer
 
+    SubmissionCreateRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        node_ref:
+          type: [string, 'null']
+          maxLength: 64
+
+    SubmissionView:
+      type: object
+      required: [submission_id, turn_id, char_count, content, created_at]
+      properties:
+        submission_id:
+          type: string
+        turn_id:
+          type: string
+        node_ref:
+          type: [string, 'null']
+        char_count:
+          type: integer
+        content:
+          type: string
+        created_at:
+          type: string
+
+    SubmissionListResponse:
+      type: object
+      required: [total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubmissionView'
+        total:
+          type: integer
+
     StepProgressResponse:
       type: object
-      required:
-        [turn_id, order_no, step_status, turn_status, seq, has_next, next_order_no]
+      required: [turn_id, order_no, step_status, turn_status, seq, has_next, next_order_no]
       properties:
         turn_id:
           type: string

@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS events (
                              'STEP_COMPLETED', 'GATE_RESOLVED', 'TURN_FAILED',
                              'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
                              'GATE_REJECTED', 'STEP_FAILED',
-                             'EVALUATION_INVALIDATED', 'HINT_REJECTED')),
+                             'EVALUATION_INVALIDATED', 'HINT_REJECTED',
+                             'WORK_SUBMITTED')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
@@ -249,3 +250,19 @@ CREATE TABLE IF NOT EXISTS evaluation_breakers (
 
 CREATE INDEX IF NOT EXISTS idx_evaluation_breakers_state
   ON evaluation_breakers(state);
+
+-- 学生提交物（M2）：正文只在这里，事件里只存引用与体量。
+-- 证据目录会把它们编成 E 编号，批改才能引用"学生自己写的东西"。
+CREATE TABLE IF NOT EXISTS submissions (
+  submission_id  TEXT PRIMARY KEY CHECK (length(trim(submission_id)) > 0),
+  turn_id        TEXT NOT NULL REFERENCES turns(turn_id),
+  student_id     TEXT NOT NULL,
+  node_ref       TEXT,
+  content        TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 4000),
+  content_sha256 TEXT NOT NULL CHECK (length(content_sha256) = 64),
+  char_count     INTEGER NOT NULL CHECK (char_count BETWEEN 1 AND 4000),
+  created_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_submissions_turn_created
+  ON submissions(turn_id, created_at);

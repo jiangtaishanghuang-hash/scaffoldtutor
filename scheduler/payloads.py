@@ -208,6 +208,22 @@ class HintRejectedPayload(_BasePayload):
         return self
 
 
+class WorkSubmittedPayload(_BasePayload):
+    """学生提交物入库：只记引用与体量，正文进 submissions 表。"""
+
+    submission_id: str = Field(min_length=1, max_length=64)
+    char_count: int = Field(ge=1, le=4000)
+    node_ref: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "WorkSubmittedPayload":
+        if not self.submission_id.strip():
+            raise ValueError("submission_id must not be blank")
+        if self.node_ref is not None and not self.node_ref.strip():
+            raise ValueError("node_ref must not be blank when provided")
+        return self
+
+
 EventPayload = Union[
     TurnCreatedPayload,
     PlanValidatedPayload,
@@ -222,6 +238,7 @@ EventPayload = Union[
     StepFailedPayload,
     EvaluationInvalidatedPayload,
     HintRejectedPayload,
+    WorkSubmittedPayload,
 ]
 
 
@@ -239,6 +256,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.STEP_FAILED: StepFailedPayload,
     TurnEvent.EVALUATION_INVALIDATED: EvaluationInvalidatedPayload,
     TurnEvent.HINT_REJECTED: HintRejectedPayload,
+    TurnEvent.WORK_SUBMITTED: WorkSubmittedPayload,
 }
 
 

@@ -615,3 +615,38 @@ class GateSubmitResponse(BaseModel):
     state: str
     submitted_at: str
     next_hint_level: int
+
+
+class SubmissionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=4000)
+    node_ref: str | None = Field(default=None, max_length=64)
+
+    @field_validator("content")
+    @classmethod
+    def _content_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("content must not be blank")
+        return value
+
+    @field_validator("node_ref")
+    @classmethod
+    def _node_ref_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("node_ref must not be blank when provided")
+        return value
+
+
+class SubmissionView(BaseModel):
+    submission_id: str
+    turn_id: str
+    node_ref: str | None = None
+    char_count: int
+    content: str
+    created_at: str
+
+
+class SubmissionListResponse(BaseModel):
+    items: list[SubmissionView] = Field(default_factory=list)
+    total: int

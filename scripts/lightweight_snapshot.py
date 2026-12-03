@@ -26,6 +26,7 @@ TARGETS = (
     "plan",
     "plan_version",
     "scheduler",
+    "submissions",
 )
 SINGLE_FILES = ("models.py",)
 OUTPUT = ROOT / "docs" / "lightweight_hashes.json"

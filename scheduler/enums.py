@@ -18,6 +18,9 @@ class TurnEvent(StrEnum):
     EVALUATION_INVALIDATED = "EVALUATION_INVALIDATED"
     # 提示被安全闸拦下：留痕用于计算泄露率（hint_rejected / 总提示）。
     HINT_REJECTED = "HINT_REJECTED"
+    # 学生提交物入库：把"学生自己写的东西"变成可编号的证据，
+    # 批改时才能引用它，而不是只引用系统事件。
+    WORK_SUBMITTED = "WORK_SUBMITTED"
 
 
 NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
@@ -34,6 +37,8 @@ NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
         TurnEvent.EVALUATION_INVALIDATED,
         # 拦下提示同样是"审计事实"：不改回合状态，只证明安全闸生效。
         TurnEvent.HINT_REJECTED,
+        # 提交物是"学生留下的事实"，不是推进：回合状态仍由步骤推进决定。
+        TurnEvent.WORK_SUBMITTED,
     }
 )
 
