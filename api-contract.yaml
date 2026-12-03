@@ -894,6 +894,30 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/path/map:
+    get:
+      operationId: getKnowledgeMap
+      tags: [path]
+      summary: 知识地图投影（节点 + 先修关系 + 当前状态）
+      description: >
+        只读投影：节点与状态来自状态摘要，先修关系来自课程规则；层号由最长先修链算出，
+        同一份证据必然得到同一张图。先修里出现课程外的节点时只保留边、不造节点。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 按课程顺序返回节点与边
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeMapResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/path/adjustments:
     post:
       operationId: proposePathAdjustment
@@ -3348,6 +3372,53 @@ components:
         note:
           type: [string, 'null']
           maxLength: 500
+
+    KnowledgeMapNodeView:
+      type: object
+      required: [node_ref, title, level, depth]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: string
+        level:
+          type: string
+          enum: [mastered, needs_review, in_progress, not_started, insufficient]
+        prerequisites:
+          type: array
+          items:
+            type: string
+        depth:
+          type: integer
+          minimum: 0
+
+    KnowledgeMapEdgeView:
+      type: object
+      required: [from_node, to_node]
+      properties:
+        from_node:
+          type: string
+        to_node:
+          type: string
+
+    KnowledgeMapResponse:
+      type: object
+      required: [course_id, course_title, total]
+      properties:
+        course_id:
+          type: string
+        course_title:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeMapNodeView'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeMapEdgeView'
+        total:
+          type: integer
 
     SubmissionCreateRequest:
       type: object

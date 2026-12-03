@@ -770,3 +770,24 @@ class PathAdjustmentListResponse(BaseModel):
 
 class PathDecisionRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
+
+
+class KnowledgeMapNodeView(BaseModel):
+    node_ref: str
+    title: str
+    level: str
+    prerequisites: list[str] = Field(default_factory=list)
+    depth: int = Field(ge=0)
+
+
+class KnowledgeMapEdgeView(BaseModel):
+    from_node: str
+    to_node: str
+
+
+class KnowledgeMapResponse(BaseModel):
+    course_id: str
+    course_title: str
+    nodes: list[KnowledgeMapNodeView] = Field(default_factory=list)
+    edges: list[KnowledgeMapEdgeView] = Field(default_factory=list)
+    total: int
