@@ -11,6 +11,7 @@ from api.auth.seed import seed_demo_data
 from api.db import init_db, kb_schema_ok
 from api.errors import register_exception_handlers
 from api.routes import (
+    assessments,
     auth,
     classes,
     evaluations,
@@ -106,4 +107,6 @@ app.include_router(evaluations.turns_router)
 app.include_router(evaluations.classes_router)
 app.include_router(hints.router)
 app.include_router(submissions.router)
+app.include_router(assessments.router)
+app.include_router(assessments.form_router)
 register_exception_handlers(app)

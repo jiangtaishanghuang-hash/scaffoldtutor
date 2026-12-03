@@ -21,6 +21,8 @@ class TurnEvent(StrEnum):
     # 学生提交物入库：把"学生自己写的东西"变成可编号的证据，
     # 批改时才能引用它，而不是只引用系统事件。
     WORK_SUBMITTED = "WORK_SUBMITTED"
+    # 前测/自评：记录"起点声明"，是路径调整的事实基础，不推进回合。
+    ASSESSMENT = "ASSESSMENT"
 
 
 NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
@@ -39,6 +41,8 @@ NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
         TurnEvent.HINT_REJECTED,
         # 提交物是"学生留下的事实"，不是推进：回合状态仍由步骤推进决定。
         TurnEvent.WORK_SUBMITTED,
+        # 前测同理：它改变的是"系统对起点的判断"，不是回合状态。
+        TurnEvent.ASSESSMENT,
     }
 )
 

@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS events (
                              'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
                              'GATE_REJECTED', 'STEP_FAILED',
                              'EVALUATION_INVALIDATED', 'HINT_REJECTED',
-                             'WORK_SUBMITTED')),
+                             'WORK_SUBMITTED', 'ASSESSMENT')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
@@ -265,4 +265,42 @@ CREATE TABLE IF NOT EXISTS submissions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_submissions_turn_created
-  ON submissions(turn_id, created_at);
+  ON submissions(turn_id, created_at);/* 历史残留，勿恢复：本段为早期插入失误的原文，可用的 assessments DDL 在注释结束之后。
+\r
+-- 前测/自评：每个 (回合, 知识点) 只保留最新一次判定，避免重复提交把证据堆成噪声。
+CREATE TABLE IF NOT EXISTS assessments (
+  assessment_id TEXT PRIMARY KEY CHECK (length(trim(assessment_id)) > 0),
+  turn_id       TEXT NOT NULL REFERENCES turns(turn_id),
+  student_id    TEXT NOT NULL,
+  node_ref      TEXT NOT NULL CHECK (length(trim(node_ref)) > 0),
+  level         TEXT NOT NULL
+                CHECK (level IN ('mastered', 'needs_review', 'unknown')),
+  correct_count INTEGER NOT NULL CHECK (correct_count >= 0),
+  total_count   INTEGER NOT NULL CHECK (total_count >= 1),
+  answers       TEXT NOT NULL CHECK (json_valid(answers)),
+  created_at    TEXT NOT NULL,
+  CHECK (correct_count <= total_count)
+);
+\r
+CREATE UNIQUE INDEX IF NOT EXISTS ux_assessments_turn_node
+  ON assessments(turn_id, node_ref);
+\r
+CREATE INDEX IF NOT EXISTS idx_assessments_turn_created
+  ON assessments(turn_id, created_at);*/
+CREATE TABLE IF NOT EXISTS assessments (
+  assessment_id TEXT PRIMARY KEY CHECK (length(trim(assessment_id)) > 0),
+  turn_id       TEXT NOT NULL REFERENCES turns(turn_id),
+  student_id    TEXT NOT NULL,
+  node_ref      TEXT NOT NULL CHECK (length(trim(node_ref)) > 0),
+  level         TEXT NOT NULL
+                CHECK (level IN ('mastered', 'needs_review', 'unknown')),
+  correct_count INTEGER NOT NULL CHECK (correct_count >= 0),
+  total_count   INTEGER NOT NULL CHECK (total_count >= 1),
+  answers       TEXT NOT NULL CHECK (json_valid(answers)),
+  created_at    TEXT NOT NULL,
+  CHECK (correct_count <= total_count)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_assessments_turn_node
+  ON assessments(turn_id, node_ref);
+CREATE INDEX IF NOT EXISTS idx_assessments_turn_created
+  ON assessments(turn_id, created_at);

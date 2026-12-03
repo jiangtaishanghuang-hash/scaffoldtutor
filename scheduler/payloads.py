@@ -224,6 +224,22 @@ class WorkSubmittedPayload(_BasePayload):
         return self
 
 
+class AssessmentRecordedPayload(_BasePayload):
+    """前测入库：只记引用与节点数，答案原文进 assessments 表。"""
+
+    assessment_ids: list[str] = Field(min_length=1, max_length=12)
+    node_count: int = Field(ge=1, le=12)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "AssessmentRecordedPayload":
+        for assessment_id in self.assessment_ids:
+            if not assessment_id.strip():
+                raise ValueError("assessment_id must not be blank")
+        if len(self.assessment_ids) != self.node_count:
+            raise ValueError("node_count must equal the number of assessment_ids")
+        return self
+
+
 EventPayload = Union[
     TurnCreatedPayload,
     PlanValidatedPayload,
@@ -239,6 +255,7 @@ EventPayload = Union[
     EvaluationInvalidatedPayload,
     HintRejectedPayload,
     WorkSubmittedPayload,
+    AssessmentRecordedPayload,
 ]
 
 
@@ -257,6 +274,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.EVALUATION_INVALIDATED: EvaluationInvalidatedPayload,
     TurnEvent.HINT_REJECTED: HintRejectedPayload,
     TurnEvent.WORK_SUBMITTED: WorkSubmittedPayload,
+    TurnEvent.ASSESSMENT: AssessmentRecordedPayload,
 }
 
 

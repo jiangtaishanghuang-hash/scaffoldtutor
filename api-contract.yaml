@@ -782,6 +782,89 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/assessments:
+    post:
+      operationId: submitAssessment
+      tags: [assessments]
+      summary: 提交前测/自评（后端判定三档并落库，同事务写 ASSESSMENT 事件）
+      description: >
+        判定完全在后端完成：同一份答案必须给出同一个结论，前端与摘要层都不能改判定，
+        否则"为什么这条路径"无法复算。前测不推进回合状态（ASSESSMENT 是非迁移事件）。
+        同一 (回合, 知识点) 重复提交按节点替换，不做追加。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentSubmitRequest'
+      responses:
+        '201':
+          description: 已判定并入库；items 为节点行，judgements 含每题的 对/错/未答
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentSubmitResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          description: 回合已终止，不接受前测（TURN_NOT_READY）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: 题号不在题库里（UNKNOWN_QUESTION）或请求体不合法。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    get:
+      operationId: listAssessments
+      tags: [assessments]
+      summary: 列出回合的前测判定（学生看自己的，教师看本班）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 按知识点编号排序
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/path/assessment:
+    get:
+      operationId: getAssessmentForm
+      tags: [assessments]
+      summary: 前测表单（课程结构 + 题库由后端下发，前端不硬编码）
+      responses:
+        '200':
+          description: 课程节点（含先修）与题目；选项为字母到文案的映射
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentFormResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/evaluations/draft:
     post:
       operationId: generateEvaluationDraft
@@ -1996,6 +2079,7 @@ components:
             - EVALUATION_INVALIDATED
             - HINT_REJECTED
             - WORK_SUBMITTED
+            - ASSESSMENT
         payload:
           type: object
         seq:
@@ -2871,6 +2955,133 @@ components:
           type: string
         next_hint_level:
           type: integer
+
+    AssessmentSubmitRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: object
+          minProperties: 1
+          maxProperties: 20
+          additionalProperties:
+            type: string
+
+    AssessmentView:
+      type: object
+      required: [assessment_id, node_ref, level, correct_count, total_count, created_at]
+      properties:
+        assessment_id:
+          type: string
+        node_ref:
+          type: string
+        level:
+          type: string
+        correct_count:
+          type: integer
+        total_count:
+          type: integer
+        created_at:
+          type: string
+
+    AssessmentQuestionView:
+      type: object
+      required: [question_id, answer, expected, verdict]
+      properties:
+        question_id:
+          type: string
+        answer:
+          type: string
+        expected:
+          type: string
+        verdict:
+          type: string
+
+    AssessmentJudgementView:
+      type: object
+      required: [node_ref, level, correct, total]
+      properties:
+        node_ref:
+          type: string
+        level:
+          type: string
+        correct:
+          type: integer
+        total:
+          type: integer
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentQuestionView'
+
+    AssessmentSubmitResponse:
+      type: object
+      required: []
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentView'
+        judgements:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentJudgementView'
+
+    AssessmentListResponse:
+      type: object
+      required: [total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentView'
+        total:
+          type: integer
+
+    AssessmentFormQuestion:
+      type: object
+      required: [id, node_ref, prompt]
+      properties:
+        id:
+          type: string
+        node_ref:
+          type: string
+        prompt:
+          type: string
+        options:
+          type: object
+          additionalProperties:
+            type: string
+
+    AssessmentFormNode:
+      type: object
+      required: [ref, title]
+      properties:
+        ref:
+          type: string
+        title:
+          type: string
+        prerequisites:
+          type: array
+          items:
+            type: string
+
+    AssessmentFormResponse:
+      type: object
+      required: [course_id, course_title]
+      properties:
+        course_id:
+          type: string
+        course_title:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentFormNode'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentFormQuestion'
 
     SubmissionCreateRequest:
       type: object

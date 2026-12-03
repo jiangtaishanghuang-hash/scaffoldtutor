@@ -650,3 +650,73 @@ class SubmissionView(BaseModel):
 class SubmissionListResponse(BaseModel):
     items: list[SubmissionView] = Field(default_factory=list)
     total: int
+
+
+class AssessmentSubmitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: dict[str, str] = Field(min_length=1, max_length=20)
+
+    @field_validator("answers")
+    @classmethod
+    def _answers_are_sane(cls, value: dict[str, str]) -> dict[str, str]:
+        for question_id, answer in value.items():
+            if not question_id.strip() or len(question_id) > 32:
+                raise ValueError("question id must be non-blank and at most 32 chars")
+            if len(answer) > 32:
+                raise ValueError("answer must be at most 32 chars")
+        return value
+
+
+class AssessmentView(BaseModel):
+    assessment_id: str
+    node_ref: str
+    level: str
+    correct_count: int
+    total_count: int
+    created_at: str
+
+
+class AssessmentQuestionView(BaseModel):
+    question_id: str
+    answer: str
+    expected: str
+    verdict: str
+
+
+class AssessmentJudgementView(BaseModel):
+    node_ref: str
+    level: str
+    correct: int
+    total: int
+    questions: list[AssessmentQuestionView] = Field(default_factory=list)
+
+
+class AssessmentSubmitResponse(BaseModel):
+    items: list[AssessmentView] = Field(default_factory=list)
+    judgements: list[AssessmentJudgementView] = Field(default_factory=list)
+
+
+class AssessmentListResponse(BaseModel):
+    items: list[AssessmentView] = Field(default_factory=list)
+    total: int
+
+
+class AssessmentFormQuestion(BaseModel):
+    id: str
+    node_ref: str
+    prompt: str
+    options: dict[str, str] = Field(default_factory=dict)
+
+
+class AssessmentFormNode(BaseModel):
+    ref: str
+    title: str
+    prerequisites: list[str] = Field(default_factory=list)
+
+
+class AssessmentFormResponse(BaseModel):
+    course_id: str
+    course_title: str
+    nodes: list[AssessmentFormNode] = Field(default_factory=list)
+    questions: list[AssessmentFormQuestion] = Field(default_factory=list)
