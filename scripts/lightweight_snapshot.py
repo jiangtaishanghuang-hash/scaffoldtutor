@@ -26,6 +26,7 @@ TARGETS = (
     "infra",
     "plan",
     "plan_version",
+    "progress",
     "scheduler",
     "submissions",
 )

@@ -20,6 +20,7 @@ from api.routes import (
     hints,
     kb,
     plan_versions,
+    progress,
     submissions,
     turn_heatmap,
     turns,
@@ -109,4 +110,5 @@ app.include_router(hints.router)
 app.include_router(submissions.router)
 app.include_router(assessments.router)
 app.include_router(assessments.form_router)
+app.include_router(progress.router)
 register_exception_handlers(app)

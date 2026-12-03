@@ -7,6 +7,7 @@ import HintLadder from '@/student/components/HintLadder.vue'
 import AssessmentCard from '@/student/components/AssessmentCard.vue'
 import StepBoard from '@/student/components/StepBoard.vue'
 import SubmissionBox from '@/student/components/SubmissionBox.vue'
+import ProgressPanel from '@/student/components/ProgressPanel.vue'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
@@ -139,6 +140,8 @@ onBeforeUnmount(() => {
       <StepBoard :turn-id="turnId" />
 
       <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" />
+
+      <ProgressPanel v-if="turnId !== ''" :turn-id="turnId" />
 
       <section v-if="evaluation" class="page__eval">
         <div class="page__eval-head">

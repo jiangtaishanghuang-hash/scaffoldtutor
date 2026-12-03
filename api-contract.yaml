@@ -865,6 +865,35 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/progress:
+    get:
+      operationId: getTurnProgress
+      tags: [progress]
+      summary: 学习者状态摘要（从步骤/事件/提交物/前测重算，只读）
+      description: >
+        摘要不落表：每次请求都从既有事实重算，保证"为什么这个知识点显示需要复习"
+        可以被同一份数据复现。判定优先级固定：前测 mastered 且步骤完成 → mastered；
+        前测 needs_review 或失败 ≥2 次 / 提示 ≥3 次 → needs_review；步骤完成 → mastered；
+        步骤进行中或仅有提交物 → in_progress；步骤未开始 → not_started；
+        无任何证据 → insufficient。越权与不存在同样返回 404。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 节点按计划顺序返回，sources 为判定所依据的事实
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/evaluations/draft:
     post:
       operationId: generateEvaluationDraft
@@ -3082,6 +3111,49 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AssessmentFormQuestion'
+
+    ProgressNodeView:
+      type: object
+      required: [node_ref, level]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: [string, 'null']
+        level:
+          type: string
+          enum: [mastered, needs_review, in_progress, not_started, insufficient]
+        evidence_count:
+          type: integer
+        updated_at:
+          type: [string, 'null']
+        sources:
+          type: array
+          items:
+            type: string
+        step_status:
+          type: [string, 'null']
+        assessment_level:
+          type: [string, 'null']
+        hint_count:
+          type: integer
+        failed_count:
+          type: integer
+        submission_count:
+          type: integer
+
+    ProgressResponse:
+      type: object
+      required: [turn_id, total]
+      properties:
+        turn_id:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProgressNodeView'
+        total:
+          type: integer
 
     SubmissionCreateRequest:
       type: object

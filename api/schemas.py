@@ -720,3 +720,25 @@ class AssessmentFormResponse(BaseModel):
     course_title: str
     nodes: list[AssessmentFormNode] = Field(default_factory=list)
     questions: list[AssessmentFormQuestion] = Field(default_factory=list)
+
+
+class ProgressNodeView(BaseModel):
+    """一个知识点的当前状态；sources 是给它背书的事实，供界面展开。"""
+
+    node_ref: str
+    title: str | None = None
+    level: str
+    evidence_count: int = 0
+    updated_at: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    step_status: str | None = None
+    assessment_level: str | None = None
+    hint_count: int = 0
+    failed_count: int = 0
+    submission_count: int = 0
+
+
+class ProgressResponse(BaseModel):
+    turn_id: str
+    nodes: list[ProgressNodeView] = Field(default_factory=list)
+    total: int
