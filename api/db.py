@@ -37,7 +37,7 @@ ENUM_CHECKS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
 }
 
 _ENUM_CHECKS_KEY = "enum_checks"
-_ENUM_CHECKS_VERSION = "v7"
+_ENUM_CHECKS_VERSION = "v8"
 
 # KB 结构自检结果：只由 init_db 写入，请求路径只读；False 时 /api/kb/* 一律 503。
 _KB_SCHEMA_OK: bool = True

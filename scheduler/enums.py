@@ -23,6 +23,9 @@ class TurnEvent(StrEnum):
     WORK_SUBMITTED = "WORK_SUBMITTED"
     # 前测/自评：记录"起点声明"，是路径调整的事实基础，不推进回合。
     ASSESSMENT = "ASSESSMENT"
+    # 路径调整被教师批准：调整本身单独存表，事件只留审计引用，
+    # 这样回放能看到"教师批准过这次调整"，但不会把计划版本也改掉。
+    PATH_ADJUSTED = "PATH_ADJUSTED"
 
 
 NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
@@ -43,6 +46,8 @@ NON_TRANSITION_EVENTS: frozenset[TurnEvent] = frozenset(
         TurnEvent.WORK_SUBMITTED,
         # 前测同理：它改变的是"系统对起点的判断"，不是回合状态。
         TurnEvent.ASSESSMENT,
+        # 路径调整是教师决策的审计事实，调整内容存在 path_adjustments 里。
+        TurnEvent.PATH_ADJUSTED,
     }
 )
 

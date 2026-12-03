@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+
+from assessments import rules as rules_module
+from pathplan import planner, store
+from pathplan.enums import PathAdjustmentState, PathErrorCode
+from pathplan.errors import PathError
+from pathplan.models import PathAdjustmentRow
+from progress import service as progress_service
+from scheduler.enums import TurnEvent
+from scheduler.events import append_event_in_txn
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _owned_turn(conn: sqlite3.Connection, turn_id: str, student_id: str) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT turn_id FROM turns WHERE turn_id = ? AND student_id = ?",
+        (turn_id, student_id),
+    ).fetchone()
+    if row is None:
+        raise PathError(PathErrorCode.TURN_NOT_FOUND, f"turn {turn_id} not found")
+    return row
+
+
+def _class_turn(conn: sqlite3.Connection, turn_id: str, teacher_id: str) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT t.turn_id FROM turns t "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "JOIN classes c ON c.class_id = a.class_id "
+        "WHERE t.turn_id = ? AND c.teacher_id = ?",
+        (turn_id, teacher_id),
+    ).fetchone()
+    if row is None:
+        raise PathError(PathErrorCode.TURN_NOT_FOUND, f"turn {turn_id} not found")
+    return row
+
+
+def _owned_adjustment(
+    conn: sqlite3.Connection, adjustment_id: str, teacher_id: str
+) -> PathAdjustmentRow:
+    row = store.get_adjustment(conn, adjustment_id) if _exists(conn, adjustment_id) else None
+    if row is None:
+        raise PathError(
+            PathErrorCode.ADJUSTMENT_NOT_FOUND, f"adjustment {adjustment_id} not found"
+        )
+    _class_turn(conn, row.turn_id, teacher_id)
+    return row
+
+
+def _exists(conn: sqlite3.Connection, adjustment_id: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM path_adjustments WHERE adjustment_id = ?", (adjustment_id,)
+    ).fetchone()
+    return row is not None
+
+
+def propose(conn: sqlite3.Connection, *, turn_id: str, teacher_id: str) -> PathAdjustmentRow:
+    """教师发起一次调整建议；不落事件，批准时才写 PATH_ADJUSTED。"""
+    try:
+        _class_turn(conn, turn_id, teacher_id)
+        summary = progress_service.summarize(conn, turn_id)
+        actions = planner.decide_actions(summary)
+        if not actions:
+            raise PathError(PathErrorCode.EMPTY_PATH, "no nodes to adjust")
+        snapshot = {node.node_ref: node.level.value for node in summary.nodes}
+        return store.insert_adjustment(
+            conn,
+            adjustment_id=f"adj-{uuid.uuid4().hex[:16]}",
+            turn_id=turn_id,
+            version=store.next_version(conn, turn_id),
+            actions=actions,
+            summary_snapshot=snapshot,
+            created_by=teacher_id,
+            created_at=_utc_now(),
+        )
+    except PathError:
+        raise
+    except sqlite3.Error as exc:
+        raise PathError(PathErrorCode.STORAGE_UNAVAILABLE, "path adjustment unavailable") from exc
+
+
+def decide(
+    conn: sqlite3.Connection,
+    *,
+    adjustment_id: str,
+    teacher_id: str,
+    approve: bool,
+    note: str | None = None,
+) -> PathAdjustmentRow:
+    """批准/驳回。批准写 `PATH_ADJUSTED` 事件（只记引用与计数，明细在表里）。"""
+    try:
+        row = _owned_adjustment(conn, adjustment_id, teacher_id)
+        if row.state != PathAdjustmentState.PROPOSED.value:
+            raise PathError(
+                PathErrorCode.ADJUSTMENT_NOT_PROPOSED,
+                f"adjustment {adjustment_id} already {row.state}",
+            )
+        decided = store.mark_decided(
+            conn,
+            adjustment_id=adjustment_id,
+            state=(
+                PathAdjustmentState.APPROVED.value
+                if approve
+                else PathAdjustmentState.REJECTED.value
+            ),
+            decided_by=teacher_id,
+            decided_at=_utc_now(),
+            note=note,
+        )
+        if approve:
+            append_event_in_txn(
+                conn,
+                decided.turn_id,
+                TurnEvent.PATH_ADJUSTED,
+                {
+                    "adjustment_id": decided.adjustment_id,
+                    "version": decided.version,
+                    "node_count": len(decided.actions),
+                },
+            )
+        return decided
+    except PathError:
+        raise
+    except sqlite3.Error as exc:
+        raise PathError(PathErrorCode.STORAGE_UNAVAILABLE, "path adjustment unavailable") from exc
+
+
+def list_for_turn(
+    conn: sqlite3.Connection, *, turn_id: str, actor_id: str, is_student: bool
+) -> list[PathAdjustmentRow]:
+    try:
+        if is_student:
+            _owned_turn(conn, turn_id, actor_id)
+        else:
+            _class_turn(conn, turn_id, actor_id)
+        return store.list_for_turn(conn, turn_id)
+    except PathError:
+        raise
+    except sqlite3.Error as exc:
+        raise PathError(PathErrorCode.STORAGE_UNAVAILABLE, "path adjustment unavailable") from exc
+
+
+def rules_available() -> rules_module.PathRules:
+    return rules_module.load_rules()

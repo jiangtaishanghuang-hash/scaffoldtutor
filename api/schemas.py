@@ -742,3 +742,31 @@ class ProgressResponse(BaseModel):
     turn_id: str
     nodes: list[ProgressNodeView] = Field(default_factory=list)
     total: int
+
+
+class PathActionView(BaseModel):
+    node_ref: str
+    title: str | None = None
+    action: str
+    level: str
+    reason: str
+
+
+class PathAdjustmentView(BaseModel):
+    adjustment_id: str
+    turn_id: str
+    version: int
+    state: str
+    actions: list[PathActionView] = Field(default_factory=list)
+    created_at: str
+    decided_at: str | None = None
+    note: str | None = None
+
+
+class PathAdjustmentListResponse(BaseModel):
+    items: list[PathAdjustmentView] = Field(default_factory=list)
+    total: int
+
+
+class PathDecisionRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=500)

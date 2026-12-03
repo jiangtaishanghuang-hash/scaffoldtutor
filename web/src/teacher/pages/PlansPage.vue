@@ -22,6 +22,7 @@ import PlanDiffPanel from '@/teacher/components/PlanDiffPanel.vue'
 import PlanDagView from '@/teacher/components/PlanDagView.vue'
 import PlanTimeline from '@/teacher/components/PlanTimeline.vue'
 import TurnHeatmap from '@/teacher/components/TurnHeatmap.vue'
+import PathAdjustmentPanel from '@/teacher/components/PathAdjustmentPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -385,6 +386,9 @@ onMounted(() => {
 
           <h3 class="plans__subtitle">卡点热力图</h3>
           <TurnHeatmap v-if="selected" :turn-id="selected.turnId" />
+
+          <h3 class="plans__subtitle">路径调整</h3>
+          <PathAdjustmentPanel v-if="selected" :turn-id="selected.turnId" />
 
           <h3 class="plans__subtitle">调整计划</h3>
           <div class="plans__form">

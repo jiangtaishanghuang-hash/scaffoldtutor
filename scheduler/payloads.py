@@ -240,6 +240,24 @@ class AssessmentRecordedPayload(_BasePayload):
         return self
 
 
+class PathAdjustedPayload(_BasePayload):
+    """路径调整被批准：只记调整事实与计数，明细在 path_adjustments 表。
+
+    不把每个节点的动作塞进事件，是为了让事件流保持"发生了什么"的粒度；
+    要看"具体跳过了哪些节点"去读调整记录。
+    """
+
+    adjustment_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+    node_count: int = Field(ge=0, le=64)
+
+    @model_validator(mode="after")
+    def _non_blank(self) -> "PathAdjustedPayload":
+        if not self.adjustment_id.strip():
+            raise ValueError("adjustment_id must not be blank")
+        return self
+
+
 EventPayload = Union[
     TurnCreatedPayload,
     PlanValidatedPayload,
@@ -256,6 +274,7 @@ EventPayload = Union[
     HintRejectedPayload,
     WorkSubmittedPayload,
     AssessmentRecordedPayload,
+    PathAdjustedPayload,
 ]
 
 
@@ -275,6 +294,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.HINT_REJECTED: HintRejectedPayload,
     TurnEvent.WORK_SUBMITTED: WorkSubmittedPayload,
     TurnEvent.ASSESSMENT: AssessmentRecordedPayload,
+    TurnEvent.PATH_ADJUSTED: PathAdjustedPayload,
 }
 
 

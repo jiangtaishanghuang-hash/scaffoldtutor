@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS events (
                              'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
                              'GATE_REJECTED', 'STEP_FAILED',
                              'EVALUATION_INVALIDATED', 'HINT_REJECTED',
-                             'WORK_SUBMITTED', 'ASSESSMENT')),
+                             'WORK_SUBMITTED', 'ASSESSMENT', 'PATH_ADJUSTED')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
@@ -286,7 +286,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_assessments_turn_node
   ON assessments(turn_id, node_ref);
 \r
 CREATE INDEX IF NOT EXISTS idx_assessments_turn_created
-  ON assessments(turn_id, created_at);*/
+  ON assessments(turn_id, created_at); HISTORIC-BLOCK-END */
+
+-- 路径调整：与 plan_version 分开存（见 docs/PLAN-个性化学习路径.md §9.4）。
+-- 计划版本回答"内容是什么"，调整记录回答"为什么跳过/复习"；
+-- 合成一张表会让回滚语义变模糊：回滚计划不该连带撤销教师对路径的判断。
+CREATE TABLE IF NOT EXISTS path_adjustments (
+  adjustment_id    TEXT PRIMARY KEY CHECK (length(trim(adjustment_id)) > 0),
+  turn_id          TEXT NOT NULL REFERENCES turns(turn_id),
+  version          INTEGER NOT NULL CHECK (version >= 1),
+  state            TEXT NOT NULL
+                   CHECK (state IN ('proposed', 'approved', 'rejected')),
+  actions          TEXT NOT NULL CHECK (json_valid(actions)),
+  summary_snapshot TEXT NOT NULL CHECK (json_valid(summary_snapshot)),
+  created_by       TEXT NOT NULL,
+  created_at       TEXT NOT NULL,
+  decided_by       TEXT,
+  decided_at       TEXT,
+  note             TEXT,
+  CHECK (state = 'proposed' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_path_adjustments_turn_version
+  ON path_adjustments(turn_id, version);
+CREATE INDEX IF NOT EXISTS idx_path_adjustments_turn_state
+  ON path_adjustments(turn_id, state, created_at);
+
 CREATE TABLE IF NOT EXISTS assessments (
   assessment_id TEXT PRIMARY KEY CHECK (length(trim(assessment_id)) > 0),
   turn_id       TEXT NOT NULL REFERENCES turns(turn_id),

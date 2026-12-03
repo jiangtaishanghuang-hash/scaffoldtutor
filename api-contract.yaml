@@ -894,6 +894,134 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/path/adjustments:
+    post:
+      operationId: proposePathAdjustment
+      tags: [path]
+      summary: 从状态摘要生成一次路径调整建议（教师发起，尚未生效）
+      description: >
+        建议由 planner 从摘要纯函数算出：已掌握且先修到位 → skip；有失败或提示过多 →
+        review；正在学 → continue；证据不足 → assess；未开始 → normal。
+        只写 path_adjustments 表（state=proposed），批准时才写 PATH_ADJUSTED 事件。
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '201':
+          description: 建议已生成；state 为 proposed，等待教师批准
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathAdjustmentView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          description: 没有可调整的节点（EMPTY_PATH）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    get:
+      operationId: listPathAdjustments
+      tags: [path]
+      summary: 列出回合的路径调整记录（学生看自己的，教师看本班）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 按版本倒序
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathAdjustmentListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/path/adjustments/{adjustment_id}/approve:
+    post:
+      operationId: approvePathAdjustment
+      tags: [path]
+      summary: 教师批准路径调整（写 PATH_ADJUSTED 事件，不回滚计划版本）
+      parameters:
+        - $ref: '#/components/parameters/AdjustmentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PathDecisionRequest'
+      responses:
+        '200':
+          description: 已批准；decided_at 为批准时间
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathAdjustmentView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 调整不存在或不属于本班（ADJUSTMENT_NOT_FOUND）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 该调整已被处理（ADJUSTMENT_NOT_PROPOSED）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/path/adjustments/{adjustment_id}/reject:
+    post:
+      operationId: rejectPathAdjustment
+      tags: [path]
+      summary: 教师驳回路径调整（不写事件，保留建议与理由）
+      parameters:
+        - $ref: '#/components/parameters/AdjustmentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PathDecisionRequest'
+      responses:
+        '200':
+          description: 已驳回；note 为教师的理由
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathAdjustmentView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          description: 该调整已被处理（ADJUSTMENT_NOT_PROPOSED）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/evaluations/draft:
     post:
       operationId: generateEvaluationDraft
@@ -1805,6 +1933,12 @@ components:
       required: true
       schema:
         type: string
+    AdjustmentId:
+      name: adjustment_id
+      in: path
+      required: true
+      schema:
+        type: string
     NodeRef:
       name: node_ref
       in: path
@@ -2109,6 +2243,7 @@ components:
             - HINT_REJECTED
             - WORK_SUBMITTED
             - ASSESSMENT
+            - PATH_ADJUSTED
         payload:
           type: object
         seq:
@@ -3154,6 +3289,65 @@ components:
             $ref: '#/components/schemas/ProgressNodeView'
         total:
           type: integer
+
+    PathActionView:
+      type: object
+      required: [node_ref, action, level, reason]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: [string, 'null']
+        action:
+          type: string
+          enum: [review, assess, continue, normal, skip]
+        level:
+          type: string
+        reason:
+          type: string
+
+    PathAdjustmentView:
+      type: object
+      required: [adjustment_id, turn_id, version, state, created_at]
+      properties:
+        adjustment_id:
+          type: string
+        turn_id:
+          type: string
+        version:
+          type: integer
+        state:
+          type: string
+          enum: [proposed, approved, rejected]
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathActionView'
+        created_at:
+          type: string
+        decided_at:
+          type: [string, 'null']
+        note:
+          type: [string, 'null']
+
+    PathAdjustmentListResponse:
+      type: object
+      required: [total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathAdjustmentView'
+        total:
+          type: integer
+
+    PathDecisionRequest:
+      type: object
+      required: []
+      properties:
+        note:
+          type: [string, 'null']
+          maxLength: 500
 
     SubmissionCreateRequest:
       type: object
