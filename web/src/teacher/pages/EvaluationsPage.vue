@@ -232,7 +232,8 @@ async function onReject(item: EvaluationSummary): Promise<void> {
   await loadEvaluations()
 }
 
-/** 工时/批改导出：只落库字段，不在前端编造工时。 */function onExport(): void {
+/** 工时/批改导出：只落库字段，不在前端编造工时。 */
+function onExport(): void {
   if (evaluations.value.length === 0) {
     showToast('当前没有可导出的记录')
     return

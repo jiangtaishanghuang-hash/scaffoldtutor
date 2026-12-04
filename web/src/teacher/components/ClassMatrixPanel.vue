@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { toCsv, withBom } from '@/utils/csv'
 import {
   fetchClassMatrix,
   type ClassMatrix,
@@ -14,6 +15,23 @@ const days = ref<number>(7)
 const matrix = ref<ClassMatrix | null>(null)
 const loading = ref(false)
 const errorText = ref('')
+const sortByStuck = ref(false)
+
+function rowStuck(student: { cells: MatrixCell[] }): number {
+  return student.cells.reduce((total, cell) => total + cell.hints + cell.failed, 0)
+}
+
+/** 排序只是视图层的开关：后端顺序（按姓名）保持稳定，导出也尊重当前顺序。 */
+const visibleStudents = computed(() => {
+  const students = matrix.value?.students ?? []
+  if (!sortByStuck.value) {
+    return students
+  }
+  return [...students].sort((left, right) => {
+    const diff = rowStuck(right) - rowStuck(left)
+    return diff !== 0 ? diff : left.displayName.localeCompare(right.displayName, 'zh-Hans-CN')
+  })
+})
 
 function cellText(cell: MatrixCell): string {
   const parts: string[] = []
@@ -71,6 +89,33 @@ async function switchDays(value: number): Promise<void> {
   await load()
 }
 
+/** 导出当前视图：列顺序与行顺序都按屏幕上的来，导出不会"偷偷换一个口径"。 */
+function onExport(): void {
+  const current = matrix.value
+  if (current === null || current.students.length === 0) {
+    return
+  }
+  const header = ['学生', ...current.nodes.map((node) => node.nodeRef), '合计（提示+未通过）']
+  const rows = visibleStudents.value.map((student) => {
+    const byRef = new Map(student.cells.map((cell) => [cell.nodeRef, cell]))
+    return [
+      student.displayName,
+      ...current.nodes.map((node) => cellText(byRef.get(node.nodeRef) ?? { nodeRef: node.nodeRef, hints: 0, failed: 0, completed: 0, submissions: 0 })),
+      String(rowStuck(student))
+    ]
+  })
+  const content = withBom(toCsv([header, ...rows]))
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `学生知识点矩阵-${current.startDate}-${current.endDate}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
 onMounted(load)
 </script>
 
@@ -88,6 +133,24 @@ onMounted(load)
           @click="switchDays(option)"
         >
           {{ option }} 天
+        </button>
+      </div>
+      <div class="matrix__actions">
+        <button
+          type="button"
+          class="matrix__action"
+          :class="{ 'matrix__action--active': sortByStuck }"
+          @click="sortByStuck = !sortByStuck"
+        >
+          {{ sortByStuck ? '按姓名排序' : '按卡点排序' }}
+        </button>
+        <button
+          type="button"
+          class="matrix__action"
+          :disabled="matrix === null || matrix.students.length === 0"
+          @click="onExport"
+        >
+          导出 CSV
         </button>
       </div>
     </header>
@@ -110,10 +173,11 @@ onMounted(load)
             <th v-for="node in matrix.nodes" :key="node.nodeRef" :title="node.title">
               {{ node.nodeRef }}
             </th>
+            <th class="matrix__total">合计</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="student in matrix.students" :key="student.studentId">
+          <tr v-for="student in visibleStudents" :key="student.studentId">
             <th class="matrix__name">{{ student.displayName }}</th>
             <td
               v-for="cell in student.cells"
@@ -123,6 +187,7 @@ onMounted(load)
             >
               {{ cellText(cell) }}
             </td>
+            <td class="matrix__total">{{ rowStuck(student) }}</td>
           </tr>
         </tbody>
       </table>
@@ -159,6 +224,44 @@ onMounted(load)
 .matrix__tabs {
   display: flex;
   gap: 6px;
+}
+
+.matrix__actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.matrix__action {
+  padding: 4px 10px;
+  border: 1px solid #dcdfe6;
+  border-radius: 999px;
+  background: #fff;
+  color: #646566;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.matrix__action:hover:not(:disabled) {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.matrix__action--active {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.matrix__action:disabled {
+  color: #c8c9cc;
+  cursor: not-allowed;
+}
+
+.matrix__total {
+  color: #646566;
+  font-weight: 600;
+  text-align: right;
 }
 
 .matrix__tab {
