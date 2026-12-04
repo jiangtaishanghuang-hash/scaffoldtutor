@@ -150,6 +150,18 @@ onMounted(() => {
           diffText
         }}
       </p>
+      <div v-if="report.nodes.length > 0" class="report__nodes">
+        <p class="report__nodes-head">知识点卡点（按未通过 + 提示排序）</p>
+        <ul class="report__node-list">
+          <li v-for="node in report.nodes.slice(0, 5)" :key="node.nodeRef" class="report__node">
+            <span class="report__node-title">{{ node.title }}</span>
+            <span class="report__node-ref">{{ node.nodeRef }}</span>
+            <span class="report__node-stats">
+              提示 {{ node.hints }}｜未通过 {{ node.failed }}｜完成 {{ node.completed }}
+            </span>
+          </li>
+        </ul>
+      </div>
       <div class="report__actions">
         <button class="report__button" type="button" @click="onExport">导出 Markdown</button>
         <span class="report__caption">只数事件，不判断进步或退步</span>
@@ -215,6 +227,45 @@ onMounted(() => {
   margin: 4px 0 0;
   color: #d48806;
   font-size: 12px;
+}
+
+.report__nodes {
+  margin-top: 10px;
+}
+
+.report__nodes-head {
+  margin: 0;
+  color: #323233;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.report__node-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report__node {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dashed #ebedf0;
+  font-size: 12px;
+}
+
+.report__node-title {
+  color: #323233;
+}
+
+.report__node-ref {
+  color: #969799;
+}
+
+.report__node-stats {
+  margin-left: auto;
+  color: #646566;
 }
 
 .report__note {

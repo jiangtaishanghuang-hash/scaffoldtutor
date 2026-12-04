@@ -13,7 +13,7 @@ from api.auth.dependencies import require_teacher
 from api.auth.errors import class_not_found
 from api.auth.models import Principal
 from api.db import get_connection
-from api.schemas import ClassReportResponse, StudentReportView
+from api.schemas import ClassReportResponse, NodeReportView, StudentReportView
 from reports.class_report import DEFAULT_REPORT_DAYS, MAX_REPORT_DAYS, build_report
 
 router = APIRouter(prefix="/api/classes", tags=["reports"])
@@ -88,6 +88,18 @@ def class_report(
                 previous_hints=item.previous_hints,
             )
             for item in report.students
+        ],
+        nodes=[
+            NodeReportView(
+                node_ref=item.node_ref,
+                title=item.title,
+                hints=item.hints,
+                failed=item.failed,
+                completed=item.completed,
+                rejected=item.rejected,
+                submissions=item.submissions,
+            )
+            for item in report.nodes
         ],
     )
 

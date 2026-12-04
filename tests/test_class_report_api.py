@@ -243,6 +243,58 @@ def test_previous_window_counts_same_way(db):
     assert students["stu-002"].previous_hints == 0
 
 
+def test_nodes_dimension_groups_by_node_ref(db):
+    _seed()
+    # 补一条带 node_ref 的提示事件与一条 PLAN_VALIDATED（后者提供标题映射）
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
+                "VALUES (?, ?, 'HINT_SHOWN', ?, ?, ?)",
+                ("ev-node", TURN_ID, json.dumps({"node_ref": "kp-2.2"}), 8, DAY1),
+            )
+            conn.execute(
+                "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
+                "VALUES (?, ?, 'PLAN_VALIDATED', ?, ?, ?)",
+                (
+                    "ev-plan",
+                    TURN_ID,
+                    json.dumps(
+                        {
+                            "plan_id": "p1",
+                            "plan_version": 1,
+                            "nodes": [
+                                {"node_id": "n1", "node_ref": "kp-2.1", "title": "二次函数基础"},
+                                {"node_id": "n2", "node_ref": "kp-2.2", "title": "顶点与最值"},
+                            ],
+                            "dependencies": [],
+                        }
+                    ),
+                    9,
+                    DAY1,
+                ),
+            )
+    finally:
+        conn.close()
+
+    report = _call()
+    by_ref = {item.node_ref: item for item in report.nodes}
+    assert by_ref["kp-2.1"].submissions == 1
+    assert by_ref["kp-2.1"].title == "二次函数基础"
+    assert by_ref["kp-2.2"].hints == 1
+    assert by_ref["kp-2.2"].title == "顶点与最值"
+    # 排序按卡点重：kp-2.2（1 提示）在 kp-2.1（0 提示 0 未通过）之前
+    assert report.nodes[0].node_ref == "kp-2.2"
+
+
+def test_nodes_skip_events_without_node_ref(db):
+    _seed()
+    report = _call()
+    # seed 里的事件与提交物都挂在 kp-2.1，没有节点的行不会凭空出现
+    assert [item.node_ref for item in report.nodes] == ["kp-2.1"]
+
+
 def test_unknown_class_gets_same_404(db):
     _seed()
     with pytest.raises(ApiError) as excinfo:

@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -47,6 +48,17 @@ class StudentReport:
 
 
 @dataclass(frozen=True)
+class NodeReport:
+    node_ref: str
+    title: str
+    hints: int
+    failed: int
+    completed: int
+    rejected: int
+    submissions: int
+
+
+@dataclass(frozen=True)
 class ClassReport:
     class_id: str
     days: int
@@ -73,6 +85,7 @@ class ClassReport:
     previous_hints: int = 0
     previous_failed: int = 0
     previous_submissions: int = 0
+    nodes: tuple[NodeReport, ...] = field(default=())
 
 
 def _parse_day(value: str) -> date:
@@ -105,6 +118,77 @@ def _student_rows(conn: sqlite3.Connection, class_id: str) -> list[dict[str, obj
         (class_id,),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def _node_counts(
+    conn: sqlite3.Connection, class_id: str, start_text: str, end_text: str
+) -> dict[str, dict[str, int]]:
+    """窗口内按知识点计数：事件经 payload.order_no 或 steps 映射到 node_ref。
+
+    只统计有 node_ref 的事件；提交物按自身 node_ref 计数。
+    没有 node_ref 的事件（例如 TURN_CREATED）不进入知识点维度——它们不属于任何节点，
+    硬分配会把"开始学习"算到第一个知识点头上。
+    """
+    counts: dict[str, dict[str, int]] = {}
+
+    def bump(node_ref: str, field_name: str) -> None:
+        bucket = counts.setdefault(node_ref, {})
+        bucket[field_name] = bucket.get(field_name, 0) + 1
+
+    for row in conn.execute(
+        "SELECT COALESCE(json_extract(e.payload, '$.node_ref'), s.node_ref) AS node_ref, "
+        "e.type AS type FROM events e "
+        "JOIN turns t ON t.turn_id = e.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "LEFT JOIN steps s ON s.turn_id = e.turn_id "
+        "  AND s.order_no = CAST(json_extract(e.payload, '$.order_no') AS INTEGER) "
+        "WHERE a.class_id = ? AND e.created_at >= ? AND e.created_at < ? "
+        "  AND e.type IN ('HINT_SHOWN', 'STEP_FAILED', 'STEP_COMPLETED', 'GATE_REJECTED')",
+        (class_id, start_text, end_text),
+    ).fetchall():
+        node_ref = row["node_ref"]
+        if node_ref is None:
+            continue
+        field_name = _EVENT_FIELDS.get(str(row["type"]))
+        if field_name is not None:
+            bump(str(node_ref), field_name)
+
+    for row in conn.execute(
+        "SELECT s.node_ref AS node_ref FROM submissions s "
+        "JOIN turns t ON t.turn_id = s.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE a.class_id = ? AND s.created_at >= ? AND s.created_at < ? "
+        "  AND s.node_ref IS NOT NULL",
+        (class_id, start_text, end_text),
+    ).fetchall():
+        bump(str(row["node_ref"]), "submissions")
+    return counts
+
+
+def _node_titles(conn: sqlite3.Connection, class_id: str) -> dict[str, str]:
+    """取该班最近一次 PLAN_VALIDATED 里的节点标题；找不到就退回 node_ref 本身。"""
+    titles: dict[str, str] = {}
+    row = conn.execute(
+        "SELECT e.payload AS payload FROM events e JOIN turns t ON t.turn_id = e.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE a.class_id = ? AND e.type = 'PLAN_VALIDATED' "
+        "ORDER BY e.created_at DESC, e.seq DESC LIMIT 1",
+        (class_id,),
+    ).fetchone()
+    if row is None:
+        return titles
+    try:
+        payload = json.loads(str(row["payload"]))
+    except (TypeError, ValueError):
+        return titles
+    for node in payload.get("nodes") or []:
+        if not isinstance(node, dict):
+            continue
+        node_ref = str(node.get("node_ref") or "")
+        title = str(node.get("title") or "")
+        if node_ref != "" and title != "":
+            titles[node_ref] = title
+    return titles
 
 
 def build_report(
@@ -260,7 +344,33 @@ def build_report(
         previous_submissions=sum(
             int(item.get("submissions", 0)) for item in previous.values()
         ),
+        nodes=_node_reports(conn, class_id, start_text, end_text),
     )
+
+
+def _node_reports(
+    conn: sqlite3.Connection, class_id: str, start_text: str, end_text: str
+) -> tuple[NodeReport, ...]:
+    """知识点维度：按"卡点最重"排序（未通过 + 提示 降序），零记录的节点不出现。"""
+    counts = _node_counts(conn, class_id, start_text, end_text)
+    titles = _node_titles(conn, class_id)
+    items = [
+        NodeReport(
+            node_ref=node_ref,
+            title=titles.get(node_ref, node_ref),
+            hints=int(bucket.get("hints", 0)),
+            failed=int(bucket.get("failed", 0)),
+            completed=int(bucket.get("completed", 0)),
+            rejected=int(bucket.get("rejected", 0)),
+            submissions=int(bucket.get("submissions", 0)),
+        )
+        for node_ref, bucket in counts.items()
+    ]
+    items.sort(
+        key=lambda item: (item.failed + item.hints, item.node_ref),
+        reverse=True,
+    )
+    return tuple(items)
 
 
 def _window_counts(

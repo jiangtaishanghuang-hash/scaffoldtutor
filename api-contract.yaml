@@ -3763,6 +3763,34 @@ components:
         previous_submissions:
           type: integer
           minimum: 0
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NodeReportView'
+
+    NodeReportView:
+      type: object
+      required: [node_ref, title, hints, failed, completed, rejected, submissions]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: string
+        hints:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+        submissions:
+          type: integer
+          minimum: 0
 
     SubmissionCreateRequest:
       type: object

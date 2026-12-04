@@ -863,6 +863,18 @@ class StudentReportView(BaseModel):
     previous_hints: int = Field(default=0, ge=0)
 
 
+class NodeReportView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str
+    title: str
+    hints: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    rejected: int = Field(ge=0)
+    submissions: int = Field(ge=0)
+
+
 class ClassReportResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -891,3 +903,4 @@ class ClassReportResponse(BaseModel):
     previous_hints: int = Field(default=0, ge=0)
     previous_failed: int = Field(default=0, ge=0)
     previous_submissions: int = Field(default=0, ge=0)
+    nodes: list[NodeReportView] = Field(default_factory=list)

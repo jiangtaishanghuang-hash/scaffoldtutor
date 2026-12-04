@@ -18,6 +18,16 @@ export interface StudentReport {
   previousHints: number
 }
 
+export interface NodeReport {
+  nodeRef: string
+  title: string
+  hints: number
+  failed: number
+  completed: number
+  rejected: number
+  submissions: number
+}
+
 export interface ClassReport {
   classId: string
   days: number
@@ -44,6 +54,7 @@ export interface ClassReport {
   previousHints: number
   previousFailed: number
   previousSubmissions: number
+  nodes: NodeReport[]
 }
 
 interface StudentReportDto {
@@ -59,6 +70,16 @@ interface StudentReportDto {
   last_activity: string | null
   previous_completed: number
   previous_hints: number
+}
+
+interface NodeReportDto {
+  node_ref: string
+  title: string
+  hints: number
+  failed: number
+  completed: number
+  rejected: number
+  submissions: number
 }
 
 interface ClassReportDto {
@@ -87,6 +108,7 @@ interface ClassReportDto {
   previous_hints: number
   previous_failed: number
   previous_submissions: number
+  nodes: NodeReportDto[]
 }
 
 function toStudentReport(dto: StudentReportDto): StudentReport {
@@ -132,7 +154,16 @@ export function toClassReport(dto: ClassReportDto): ClassReport {
     previousCompleted: dto.previous_completed ?? 0,
     previousHints: dto.previous_hints ?? 0,
     previousFailed: dto.previous_failed ?? 0,
-    previousSubmissions: dto.previous_submissions ?? 0
+    previousSubmissions: dto.previous_submissions ?? 0,
+    nodes: (dto.nodes ?? []).map((item) => ({
+      nodeRef: item.node_ref,
+      title: item.title,
+      hints: item.hints,
+      failed: item.failed,
+      completed: item.completed,
+      rejected: item.rejected,
+      submissions: item.submissions
+    }))
   }
 }
 
@@ -196,6 +227,16 @@ export function toMarkdown(report: ClassReport): string {
     )
   }
   lines.push('')
+  if (report.nodes.length > 0) {
+    lines.push('| 知识点 | 提示 | 未通过 | 完成 | 驳回 | 提交物 |')
+    lines.push('| --- | --- | --- | --- | --- | --- |')
+    for (const node of report.nodes) {
+      lines.push(
+        `| ${node.title}（${node.nodeRef}） | ${node.hints} | ${node.failed} | ${node.completed} | ${node.rejected} | ${node.submissions} |`
+      )
+    }
+    lines.push('')
+  }
   lines.push('> 只数事件，不判断进步或退步；窗口内没有记录的学生显示 0，不代表未参与。')
   return lines.join('\n')
 }

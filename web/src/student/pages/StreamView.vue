@@ -20,6 +20,11 @@ const errorMessage = ref('')
 const evaluation = ref<EvaluationSummary | null>(null)
 const modelMode = ref<'model' | 'stub' | null>(null)
 const stubReason = ref('')
+const stepBoardRef = ref<InstanceType<typeof StepBoard> | null>(null)
+
+function onMapSelect(nodeRef: string): void {
+  stepBoardRef.value?.focusNode(nodeRef)
+}
 
 const modeText = computed(() => {
   if (modelMode.value === 'model') {
@@ -139,13 +144,13 @@ onBeforeUnmount(() => {
 
       <AssessmentCard v-if="turnId !== ''" :turn-id="turnId" />
 
-      <StepBoard :turn-id="turnId" />
+      <StepBoard ref="stepBoardRef" :turn-id="turnId" />
 
       <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" />
 
       <ProgressPanel v-if="turnId !== ''" :turn-id="turnId" />
 
-      <KnowledgeMap v-if="turnId !== ''" :turn-id="turnId" />
+      <KnowledgeMap v-if="turnId !== ''" :turn-id="turnId" @select="onMapSelect" />
 
       <TrendPanel v-if="turnId !== ''" :turn-id="turnId" />
 

@@ -171,9 +171,33 @@ watch(
   () => {
     steps.value = []
     turnStatus.value = ''
+    focusedRef.value = ''
     void load()
   }
 )
+
+const focusedRef = ref<string>('')
+const rowRefs = new Map<string, HTMLElement>()
+
+function setRowRef(nodeRef: string, element: unknown): void {
+  if (element instanceof HTMLElement) {
+    rowRefs.set(nodeRef, element)
+  }
+}
+
+/**
+ * 供知识地图调用：点节点后把执行图滚到对应步骤并短暂高亮。
+ * 没找到对应步骤（比如该节点还没进计划）时静默返回，不打断阅读。
+ */
+function focusNode(nodeRef: string): void {
+  focusedRef.value = nodeRef
+  const target = rowRefs.get(nodeRef)
+  if (target !== undefined) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+}
+
+defineExpose({ focusNode })
 </script>
 
 <template>
@@ -221,8 +245,12 @@ watch(
       <li
         v-for="step in steps"
         :key="step.stepId"
+        :ref="(element) => setRowRef(step.nodeRef, element)"
         class="step-board__item"
-        :class="`step-board__item--${step.status.toLowerCase()}`"
+        :class="[
+          `step-board__item--${step.status.toLowerCase()}`,
+          { 'step-board__item--focused': step.nodeRef === focusedRef }
+        ]"
       >
         <span class="step-board__order">{{ step.orderNo }}</span>
         <span class="step-board__ref">{{ step.nodeRef }}</span>
@@ -305,6 +333,10 @@ watch(
 .step-board__item--running {
   color: #1989fa;
   font-weight: 600;
+}
+.step-board__item--focused {
+  border-radius: 6px;
+  background: #fffbe6;
 }
 .step-board__item--done {
   color: #969799;

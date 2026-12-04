@@ -123,8 +123,11 @@ async function load(): Promise<void> {
   }
 }
 
+const emit = defineEmits<{ (event: 'select', nodeRef: string): void }>()
+
 function selectNode(ref: string): void {
   selectedRef.value = ref
+  emit('select', ref)
 }
 
 function prerequisiteText(node: PlacedNode): string {
