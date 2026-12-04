@@ -283,8 +283,8 @@ for i,(v,l,c) in enumerate(metrics):
     textbox(s, x+0.3, y+0.15, 3.2, 0.7, v, 30, True, BLUE)
     textbox(s, x+0.3, y+0.85, 3.2, 0.4, l, 14, True, NAVY)
     textbox(s, x+0.3, y+1.2, 3.2, 0.35, c, 11, False, GREY)
-textbox(s, 0.7, 5.75, 12, 0.6, "纪律：不手填数字；未实测写“未实测”；真实基线 20 样本待有效凭证。", 16, True, ORANGE)
-notes(s, "数字页用于收尾；如果被问 C6，如实说 harness 就绪、凭证到期、未实测。")
+textbox(s, 0.7, 5.75, 12, 0.6, "纪律：不手填数字；未实测写“未实测”；真实基线 20 样本已跑（首字 p50 882ms）。", 16, True, ORANGE)
+notes(s, "数字页用于收尾；被问 C6 时说：deepseek-flash 20 条查询 + 10 条回放，首字 p50 882ms/p95 1424ms，0 失败。")
 
 # S10 roadmap
 s = prs.slides.add_slide(blank)
@@ -292,7 +292,7 @@ header(s, "09 / 路线", "初赛可复现，决赛上云；不把“计划”说
 bullets(s, 0.7, 1.8, 6.0, 3.6, [
     "初赛：本地 docker compose；不接云、不伪造云截图",
     "决赛：RDS / Redis / 华为云 MaaS / 对象存储；方言隔离已就绪，只换连接串与实现类",
-    "下一步：路径调整闭环、真实 20 样本基线、CI 远端验证",
+    "下一步：路径调整闭环、CI 远端验证",
 ], 17)
 rect(s, 7.2, 1.9, 5.4, 3.2, LIGHT)
 textbox(s, 7.5, 2.1, 4.8, 0.5, "边界（主动说）", 17, True, RED)
@@ -383,7 +383,7 @@ table(["指标", "值", "复算方式"], [
   ["批改差异率", "24 份样本平均绝对差异 11.9 分；命中 50.0%", "scripts/metrics_report.py（离线演练）"],
   ["热力图 p95", "班级 7.1ms / 下钻 8.8ms / 回合 8.6ms", "scripts/metrics_report.py"],
   ["真实模型单样本", "计划 3376ms；课堂流首字 2356ms；提示 811ms", "deepseek-flash 单次调用（非统计量）"],
-  ["C6 真实基线", "20 样本 harness 就绪；当前凭证 429/1309，未实测", "scripts/lightweight_baseline.py --real --real-samples 20"],
+  ["C6 真实基线（20 样本）", "首字 p50 882ms / p95 1424ms；30 次 0 失败；命中 0.333", "scripts/lightweight_baseline.py --real --real-samples 20"],
 ], [3.6, 6.6, 5.4])
 
 h("四、技术实现")
@@ -398,7 +398,7 @@ para("2）截图与录屏：见 docs/DELIVERY-RUNBOOK.md；纪律是只用干净
 para("3）边界：初赛不上云；路径建议只建议、不改执行图；步骤级 gate 未做；真实基线样本不足时标注未实测。")
 
 h("六、下一步")
-para("决赛：华为云 RDS / Redis / MaaS / 对象存储与云上部署；补 20 样本真实基线、路径调整闭环、CI 远端验证。")
+para("决赛：华为云 RDS / Redis / MaaS / 对象存储与云上部署；补路径调整闭环、CI 远端验证。")
 
 doc.save(ROOT / "docs" / "submission.docx")
 print("ok")
