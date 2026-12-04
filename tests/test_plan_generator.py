@@ -378,6 +378,7 @@ def test_event_payload_contract():
         "plan_version",
         "nodes",
         "dependencies",
+        "require_plan_approval",
     }
     parsed = PlanValidatedPayload.model_validate(call["payload"])
     assert parsed.plan_id == outcome.plan.plan_id

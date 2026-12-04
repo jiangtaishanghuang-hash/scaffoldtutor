@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Union
+from typing import Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -16,6 +16,9 @@ class _BasePayload(BaseModel):
 class TurnCreatedPayload(_BasePayload):
     student_id: str
     topic: str
+    # 计划级人工门禁开关：建回合时声明，PLAN_VALIDATED 之后停在
+    # PENDING_GATE，等教师批准。默认关闭，旧事件与该字段缺省等价。
+    require_plan_approval: bool = False
 
     @model_validator(mode="after")
     def _non_blank(self) -> "TurnCreatedPayload":
@@ -54,6 +57,8 @@ class PlanValidatedPayload(_BasePayload):
     # 底层包，反向 import 会把依赖图拧成一个环。
     nodes: list[PlanNodePayload] = Field(default_factory=list)
     dependencies: list[PlanDependencyPayload] = Field(default_factory=list)
+    # 必须随计划事件落库：回放时守卫只看事件，不再查 turns 表。
+    require_plan_approval: bool = False
 
     @model_validator(mode="after")
     def _non_blank(self) -> "PlanValidatedPayload":
@@ -88,6 +93,8 @@ class GateResolvedPayload(_BasePayload):
     has_next: bool
     next_is_gate: bool = False
     next_order_no: int | None = None
+    # STEP = 步骤间的思考闸门（既有语义）；PLAN_APPROVAL = 计划级人工门禁。
+    gate_kind: Literal["STEP", "PLAN_APPROVAL"] = "STEP"
 
     @model_validator(mode="after")
     def _check(self) -> "GateResolvedPayload":
@@ -115,7 +122,8 @@ class StepCreatedPayload(_BasePayload):
 
 
 class GateCreatedPayload(_BasePayload):
-    order_no: int = Field(ge=1)
+    # 步骤闸门的 order_no 从 1 起；计划级门禁没有步骤，用 0。
+    order_no: int = Field(ge=0)
     gate_id: str
 
     @model_validator(mode="after")

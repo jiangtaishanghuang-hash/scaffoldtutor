@@ -407,6 +407,31 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/turns/{turn_id}/plan/approve:
+    post:
+      operationId: approvePlan
+      tags: [turns]
+      summary: 教师放行计划级门禁
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 计划已放行，执行图已材料化
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanApproveResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/events:
     get:
       operationId: listTurnEvents
@@ -2322,6 +2347,9 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+        require_plan_approval:
+          type: boolean
+          default: false
     TurnStatus:
       type: string
       enum: [DRAFT, READY, RUNNING, PENDING_GATE, DONE, FAILED]
@@ -2904,6 +2932,23 @@ components:
         next_action:
           type: string
           enum: [regenerate]
+    PlanApproveResponse:
+      type: object
+      required: [turn_id, gate_id, status, steps_created]
+      additionalProperties: false
+      properties:
+        turn_id:
+          type: string
+        gate_id:
+          type: string
+        plan_version:
+          type: [integer, 'null']
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/TurnStatus'
+        steps_created:
+          type: integer
+          minimum: 0
 
     PlanVersionCreateRequest:
       type: object

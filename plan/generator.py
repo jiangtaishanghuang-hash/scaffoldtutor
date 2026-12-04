@@ -52,6 +52,8 @@ class GenerationRequest(BaseModel):
     student_id: str
     goal: str
     whitelist: frozenset[str] | None = None
+    # 与 turns.require_plan_approval 同义：声明后计划需教师放行才进 READY。
+    require_plan_approval: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +61,7 @@ class TurnSnapshot:
     turn_id: str
     status: str
     seq: int
+    require_plan_approval: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +160,8 @@ def _read_turn_snapshot(turn_id: str) -> TurnSnapshot | None:
     connection = get_connection()
     try:
         row = connection.execute(
-            "SELECT turn_id, status, seq FROM turns WHERE turn_id = ?",
+            "SELECT turn_id, status, seq, require_plan_approval "
+            "FROM turns WHERE turn_id = ?",
             (turn_id,),
         ).fetchone()
     finally:
@@ -169,6 +173,7 @@ def _read_turn_snapshot(turn_id: str) -> TurnSnapshot | None:
         turn_id=row["turn_id"],
         status=row["status"],
         seq=int(row["seq"]),
+        require_plan_approval=bool(row["require_plan_approval"]),
     )
 
 
@@ -320,6 +325,9 @@ def _publish_plan(
         "dependencies": [
             dependency.model_dump() for dependency in plan.dependencies
         ],
+        "require_plan_approval": bool(
+            request.require_plan_approval or snapshot.require_plan_approval
+        ),
     }
     try:
         applied = submitter(

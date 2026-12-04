@@ -20,6 +20,7 @@ const materialsText = ref('')
 const submitting = ref(false)
 const generating = ref(false)
 const ready = ref(false)
+const requireApproval = ref(false)
 
 const parsed = computed(() => parseMaterials(materialsText.value))
 const materialsError = computed(() => parsed.value.error)
@@ -104,7 +105,8 @@ async function createTurn(subject: string): Promise<string | null> {
   }
   const result = await apiClient.createTurn({
     studentId: principal.userId,
-    topic: subject
+    topic: subject,
+    requirePlanApproval: requireApproval.value
   })
   if (result.ok && result.data) {
     rememberTurn(result.data.turnId, subject)
@@ -191,6 +193,16 @@ async function onGenerateFromMaterials(): Promise<void> {
     <div class="page__intro">
       <h2 class="page__heading">任务台</h2>
       <p class="page__desc">粘贴课程资料生成计划，或直接输入一个学习主题。</p>
+    </div>
+
+    <div class="card card--plain">
+      <label class="approval__label">
+        <input v-model="requireApproval" type="checkbox" />
+        <span>计划生成后先由教师放行（人工门禁）</span>
+      </label>
+      <p class="card__hint">
+        勾选后回合停在「待确认」，教师放行才展开执行图；不勾选则生成后直接开始。默认关闭。
+      </p>
     </div>
 
     <div class="card">
@@ -311,5 +323,18 @@ async function onGenerateFromMaterials(): Promise<void> {
   font-size: 12px;
   line-height: 1.6;
   color: #969799;
+}
+.approval__label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #323233;
+  cursor: pointer;
+}
+.approval__label input {
+  width: 18px;
+  height: 18px;
+  accent-color: #1989fa;
 }
 </style>

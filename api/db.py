@@ -152,12 +152,25 @@ def _ensure_kb_indexes(conn: sqlite3.Connection) -> None:
 # 老库在 executescript 之前必须先补的列：schema.sql 里的 CREATE INDEX
 # 会直接引用这些列，列缺失时整份脚本在建索引处失败，后面的补列迁移就跑不到。
 _LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
-    ("turns", (("plan_version", "INTEGER"), ("client_request_id", "TEXT"))),
+    (
+        "turns",
+        (
+            ("plan_version", "INTEGER"),
+            ("client_request_id", "TEXT"),
+            ("require_plan_approval", "INTEGER NOT NULL DEFAULT 0"),
+        ),
+    ),
     ("kb_libraries", (("deleted_at", "TEXT"), ("idempotency_key", "TEXT"))),
     ("kb_cards", _KB_CARD_COLUMNS),
     # schema.sql 的 ux_gates_turn_order 引用 order_no：老库没有这一列时，
     # executescript 会在建索引处整体失败，后面的迁移都跑不到。
-    ("gates", (("order_no", "INTEGER NOT NULL DEFAULT 0"),)),
+    (
+        "gates",
+        (
+            ("order_no", "INTEGER NOT NULL DEFAULT 0"),
+            ("gate_kind", "TEXT NOT NULL DEFAULT 'STEP'"),
+        ),
+    ),
     # B2 降级草稿：老库没有这三列时，列表/快照的降级标记会直接读不到。
     (
         "evaluations",

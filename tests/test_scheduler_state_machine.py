@@ -455,7 +455,10 @@ def test_ST04_transition_order_is_stable():
     ]
     assert [
         item.code for item in lookup(TurnStatus.PENDING_GATE, TurnEvent.GATE_RESOLVED)
-    ] == [TransitionCode.TR_08, TransitionCode.TR_07]
+    ] == [TransitionCode.TR_14, TransitionCode.TR_08, TransitionCode.TR_07]
+    assert [
+        item.code for item in lookup(TurnStatus.DRAFT, TurnEvent.PLAN_VALIDATED)
+    ] == [TransitionCode.TR_13, TransitionCode.TR_02]
 
 
 def test_ST05_gate_blocks_progress_until_submitted(db):

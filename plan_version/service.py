@@ -42,7 +42,8 @@ def load_scoped_turn(
     scope_params: Sequence[object] = (),
 ) -> sqlite3.Row | None:
     sql = (
-        "SELECT t.turn_id, t.student_id, t.topic, t.status, t.seq, t.plan_version "
+        "SELECT t.turn_id, t.student_id, t.topic, t.status, t.seq, "
+        "t.plan_version, t.require_plan_approval "
         "FROM turns t WHERE t.turn_id = ?"
     )
     params: list[object] = [turn_id]
@@ -127,10 +128,19 @@ def create_version(
 
     try:
         with _write_txn(conn):
+            # 合法的待生效版本最多一个（COMPLETE）。学生驳回留下的是
+            # metadata-only 版本，它不携带可执行内容，必须允许教师在其上
+            # 继续代改；否则“驳回 → 教师改 → 放行”这条主链会被误判冲突。
+            pending_complete = conn.execute(
+                "SELECT COUNT(*) FROM plan_versions "
+                "WHERE turn_id = ? AND status = 'pending' "
+                "AND content_state = 'complete'",
+                (turn_id,),
+            ).fetchone()[0]
+            if int(pending_complete):
+                raise PlanVersionError(PlanVersionErrorCode.PLAN_CHANGE_INVALID)
             version = store.next_version(conn, turn_id)
-            superseded = store.mark_superseded(conn, turn_id, version)
-            if superseded > 1:
-                raise sqlite3.IntegrityError("multiple pending versions")
+            store.mark_superseded(conn, turn_id, version)
             record = store.insert_version(
                 conn,
                 turn_id=turn_id,
@@ -173,10 +183,19 @@ def rollback(
 
     try:
         with _write_txn(conn):
+            # 合法的待生效版本最多一个（COMPLETE）。学生驳回留下的是
+            # metadata-only 版本，它不携带可执行内容，必须允许教师在其上
+            # 继续代改；否则“驳回 → 教师改 → 放行”这条主链会被误判冲突。
+            pending_complete = conn.execute(
+                "SELECT COUNT(*) FROM plan_versions "
+                "WHERE turn_id = ? AND status = 'pending' "
+                "AND content_state = 'complete'",
+                (turn_id,),
+            ).fetchone()[0]
+            if int(pending_complete):
+                raise PlanVersionError(PlanVersionErrorCode.PLAN_CHANGE_INVALID)
             version = store.next_version(conn, turn_id)
-            superseded = store.mark_superseded(conn, turn_id, version)
-            if superseded > 1:
-                raise sqlite3.IntegrityError("multiple pending versions")
+            store.mark_superseded(conn, turn_id, version)
             record = store.insert_version(
                 conn,
                 turn_id=turn_id,

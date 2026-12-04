@@ -27,6 +27,7 @@ from api.mock_stream import CHUNK_INTERVAL_MS, build_chunks
 from api.schemas import (
     CurrentPlanBody,
     CurrentPlanResponse,
+    PlanApproveResponse,
     PlanGenerateRequest,
     PlanGenerateResponse,
     PlanRejectRequest,
@@ -227,7 +228,10 @@ def create_turn(
     # "状态与事件同事务"（铁律 12）；路由层不再自己 INSERT。
     try:
         applied = create_turn_in_state_machine(
-            student_id, payload.topic, client_request_id=key
+            student_id,
+            payload.topic,
+            client_request_id=key,
+            require_plan_approval=payload.require_plan_approval,
         )
     except SchedulerError as exc:
         raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
@@ -561,6 +565,7 @@ def generate_turn_plan(
             payload.whitelist
             or ([ref for ref, _ in materials] if materials else None)
         ),
+        require_plan_approval=bool(turn_row["require_plan_approval"]),
     )
     plan_source: Literal["model", "materials"] = "model"
     outcome = generate_plan(request, model_client=_get_model_client())
@@ -713,6 +718,106 @@ def reject_turn_plan(
         version=version,
         plan_status=str(PlanVersionStatus.PENDING),
         next_action="regenerate",
+    )
+
+
+@router.post("/{turn_id}/plan/approve", response_model=PlanApproveResponse)
+def approve_turn_plan(
+    turn_id: str,
+    principal: Annotated[Principal, Depends(require_teacher)],
+) -> PlanApproveResponse:
+    """教师放行计划级门禁：应用待生效版本（如有）并材料化执行图。
+
+    只有开启 ``require_plan_approval`` 的回合才会停在 PENDING_GATE；
+    普通回合没有 PLAN_APPROVAL 闸门，直接 409。
+    """
+    row = _fetch_turn_row(turn_id, principal)
+    if row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+
+    status = _require_turn_status(row["status"], turn_id)
+    if status is not TurnStatus.PENDING_GATE:
+        raise ApiError(
+            409,
+            GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED.value,
+            "turn state does not allow plan approval",
+        )
+
+    try:
+        conn = get_connection()
+        try:
+            gate = conn.execute(
+                "SELECT gate_id FROM gates WHERE turn_id = ? "
+                "AND gate_kind = 'PLAN_APPROVAL' AND submitted_at IS NULL "
+                "ORDER BY rowid DESC LIMIT 1",
+                (turn_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    if gate is None:
+        raise ApiError(409, "GATE_NOT_RESOLVED", "no pending plan gate")
+    gate_id = str(gate["gate_id"])
+
+    try:
+        apply_event(
+            turn_id,
+            TurnEvent.GATE_RESOLVED,
+            {
+                "gate_id": gate_id,
+                "gate_submitted": True,
+                "has_next": False,
+                "gate_kind": "PLAN_APPROVAL",
+            },
+            expected_seq=int(row["seq"]),
+        )
+    except SchedulerError as exc:
+        if exc.code in (
+            SchedulerErrorCode.GATE_NOT_RESOLVED,
+            SchedulerErrorCode.GUARD_FAILED,
+            SchedulerErrorCode.INVALID_TRANSITION,
+            SchedulerErrorCode.SEQ_CONFLICT,
+            SchedulerErrorCode.STATE_INCONSISTENT,
+        ):
+            raise ApiError(409, exc.code.value, str(exc)) from exc
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
+
+    try:
+        conn = get_connection()
+        try:
+            row_after = conn.execute(
+                "SELECT status, plan_version FROM turns WHERE turn_id = ?",
+                (turn_id,),
+            ).fetchone()
+            steps = conn.execute(
+                "SELECT COUNT(*) AS n FROM steps WHERE turn_id = ?", (turn_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    log_auth_event(
+        "plan_approve",
+        "allow",
+        user=principal.user_id,
+        reason="approve",
+        target=turn_id,
+    )
+    plan_version = None if row_after is None else row_after["plan_version"]
+    return PlanApproveResponse(
+        turn_id=turn_id,
+        gate_id=gate_id,
+        plan_version=None if plan_version is None else int(plan_version),
+        status=_require_turn_status(
+            row_after["status"] if row_after is not None else "FAILED", turn_id
+        ),
+        steps_created=0 if steps is None else int(steps["n"]),
     )
 
 

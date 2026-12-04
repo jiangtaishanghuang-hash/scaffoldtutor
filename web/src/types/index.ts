@@ -63,6 +63,8 @@ export interface CreateTurnInput {
   studentId: string
   topic: string
   requestId?: string
+  /** 计划生成后先停待确认，等教师放行再展开执行图。 */
+  requirePlanApproval?: boolean
 }
 
 export interface StreamChunk {

@@ -205,6 +205,30 @@ def _g_gate_submitted_no_next(ctx: TransitionContext) -> GuardResult:
     return _gate_resolved(ctx)
 
 
+def _g_plan_approval_required(ctx: TransitionContext) -> GuardResult:
+    """计划级门禁开关：只认计划事件里的声明，回放同样可判定。"""
+    payload = ctx.payload
+    if not isinstance(payload, PlanValidatedPayload):
+        return _fail(SchedulerErrorCode.GUARD_FAILED)
+    if not payload.require_plan_approval:
+        return _fail(SchedulerErrorCode.GUARD_FAILED)
+    return _OK
+
+
+def _g_plan_approval_granted(ctx: TransitionContext) -> GuardResult:
+    """教师放行计划：payload 声明 + 回放只看事件，在线再确认 gate 存在。"""
+    payload = ctx.payload
+    if not isinstance(payload, GateResolvedPayload):
+        return _fail(SchedulerErrorCode.GUARD_FAILED)
+    if payload.gate_kind != "PLAN_APPROVAL":
+        return _fail(SchedulerErrorCode.GUARD_FAILED)
+    if not payload.gate_submitted or payload.has_next:
+        return _fail(SchedulerErrorCode.GATE_NOT_RESOLVED)
+    if ctx.online and not ctx.gate_lookup.any_exists():
+        return _fail(SchedulerErrorCode.GATE_NOT_RESOLVED)
+    return _OK
+
+
 def _g_always(ctx: TransitionContext) -> GuardResult:
     return _OK
 
@@ -218,6 +242,8 @@ GUARDS: dict[GuardId, Callable[[TransitionContext], GuardResult]] = {
     GuardId.G_NEXT_STEP_EXISTS: _g_next_step_exists,
     GuardId.G_GATE_SUBMITTED_WITH_NEXT: _g_gate_submitted_with_next,
     GuardId.G_GATE_SUBMITTED_NO_NEXT: _g_gate_submitted_no_next,
+    GuardId.G_PLAN_APPROVAL_REQUIRED: _g_plan_approval_required,
+    GuardId.G_PLAN_APPROVAL_GRANTED: _g_plan_approval_granted,
     GuardId.G_ALWAYS: _g_always,
 }
 

@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS turns (
   seq          INTEGER NOT NULL DEFAULT 0 CHECK (seq >= 0),
   plan_version INTEGER,
   client_request_id TEXT,
+  -- 计划级人工门禁：1 = PLAN_VALIDATED 后停在 PENDING_GATE，等教师放行。
+  require_plan_approval INTEGER NOT NULL DEFAULT 0
+                CHECK (require_plan_approval IN (0, 1)),
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL
 );
@@ -54,6 +57,9 @@ CREATE TABLE IF NOT EXISTS gates (
   submitted_at TEXT,
   payload_ref  TEXT,
   order_no     INTEGER NOT NULL DEFAULT 0,
+  -- STEP = 步骤间思考闸门；PLAN_APPROVAL = 计划级人工门禁。
+  gate_kind    TEXT NOT NULL DEFAULT 'STEP'
+               CHECK (gate_kind IN ('STEP', 'PLAN_APPROVAL')),
   CHECK (submitted_at IS NOT NULL OR state = 'PENDING_GATE')
 );
 

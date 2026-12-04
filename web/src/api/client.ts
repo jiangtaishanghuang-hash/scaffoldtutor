@@ -59,7 +59,11 @@ async function createTurn(
     method: 'POST',
     path: '/api/turns',
     headers: { 'Idempotency-Key': requestId },
-    body: { student_id: input.studentId, topic: input.topic }
+    body: {
+      student_id: input.studentId,
+      topic: input.topic,
+      require_plan_approval: input.requirePlanApproval ?? false
+    }
   })
 
   if (result.ok && result.data) {

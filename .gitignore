@@ -25,6 +25,7 @@ web/node_modules/
 dsh-session-*.zip
 # 本地临时目录与缓存（2026-11-16 整理）
 .pytest-tmp*/
+.pytest-manual/
 .tmp-*/
 .pt-*/
 .tmplegacy/

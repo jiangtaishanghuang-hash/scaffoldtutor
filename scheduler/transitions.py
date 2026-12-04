@@ -35,6 +35,16 @@ TRANSITIONS: dict[tuple[TurnStatus | None, TurnEvent], tuple[Transition, ...]] =
         ),
     ),
     (TurnStatus.DRAFT, TurnEvent.PLAN_VALIDATED): (
+        # 开启“计划需教师确认”的回合：计划写完先停在待确认，
+        # 教师放行后才进入 READY；默认开关关闭时落到下面的 TR_02。
+        Transition(
+            TransitionCode.TR_13,
+            TurnStatus.DRAFT,
+            TurnEvent.PLAN_VALIDATED,
+            TurnStatus.PENDING_GATE,
+            GuardId.G_PLAN_APPROVAL_REQUIRED,
+            StepsEffect.NONE,
+        ),
         Transition(
             TransitionCode.TR_02,
             TurnStatus.DRAFT,
@@ -81,6 +91,15 @@ TRANSITIONS: dict[tuple[TurnStatus | None, TurnEvent], tuple[Transition, ...]] =
         ),
     ),
     (TurnStatus.PENDING_GATE, TurnEvent.GATE_RESOLVED): (
+        # 计划级放行优先于步骤闸门：gate_kind 决定走哪条迁移。
+        Transition(
+            TransitionCode.TR_14,
+            TurnStatus.PENDING_GATE,
+            TurnEvent.GATE_RESOLVED,
+            TurnStatus.READY,
+            GuardId.G_PLAN_APPROVAL_GRANTED,
+            StepsEffect.PLAN_APPROVAL,
+        ),
         Transition(
             TransitionCode.TR_08,
             TurnStatus.PENDING_GATE,

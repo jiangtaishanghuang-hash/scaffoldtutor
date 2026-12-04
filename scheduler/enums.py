@@ -63,6 +63,8 @@ class StepsEffect(StrEnum):
     START_STEP = "START_STEP"
     COMPLETE_CURRENT = "COMPLETE_CURRENT"
     COMPLETE_AND_START_NEXT = "COMPLETE_AND_START_NEXT"
+    # 计划级人工门禁放行：标记 gate、应用待生效版本并材料化执行图。
+    PLAN_APPROVAL = "PLAN_APPROVAL"
 
 
 class GuardId(StrEnum):
@@ -74,6 +76,9 @@ class GuardId(StrEnum):
     G_NEXT_STEP_EXISTS = "G_NEXT_STEP_EXISTS"
     G_GATE_SUBMITTED_WITH_NEXT = "G_GATE_SUBMITTED_WITH_NEXT"
     G_GATE_SUBMITTED_NO_NEXT = "G_GATE_SUBMITTED_NO_NEXT"
+    # 计划级门禁：生成时要求教师确认 / 教师已放行。
+    G_PLAN_APPROVAL_REQUIRED = "G_PLAN_APPROVAL_REQUIRED"
+    G_PLAN_APPROVAL_GRANTED = "G_PLAN_APPROVAL_GRANTED"
     G_ALWAYS = "G_ALWAYS"
 
 
@@ -90,6 +95,8 @@ class TransitionCode(StrEnum):
     TR_10 = "TR-10"
     TR_11 = "TR-11"
     TR_12 = "TR-12"
+    TR_13 = "TR-13"
+    TR_14 = "TR-14"
 
 
 class SchedulerErrorCode(StrEnum):

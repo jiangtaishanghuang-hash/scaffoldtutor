@@ -200,6 +200,77 @@ def _apply_effect_complete_and_start(
     _update_step(conn, turn_id, payload.next_order_no, StepStatus.RUNNING)
 
 
+def _apply_effect_plan_approval(
+    conn: sqlite3.Connection, turn_id: str, payload: EventPayload
+) -> None:
+    """计划级门禁放行：应用待生效版本（若有）并材料化执行图。
+
+    学生驳回会留下 metadata-only 的 PENDING 版本（只记理由，没有节点），
+    这类版本不能应用；此时回退到当前生效版本再材料化。
+    """
+    if not isinstance(payload, GateResolvedPayload) or payload.gate_kind != "PLAN_APPROVAL":
+        raise SchedulerError(SchedulerErrorCode.GUARD_FAILED, turn_id=turn_id)
+    from plan_version import store as pv_store
+    from plan_version.enums import ContentState, MaterializeReason, PlanVersionStatus
+    from plan_version.materialize import materialize_plan
+
+    gate = conn.execute(
+        "SELECT gate_id, submitted_at FROM gates WHERE turn_id = ? "
+        "AND gate_kind = 'PLAN_APPROVAL' ORDER BY rowid DESC LIMIT 1",
+        (turn_id,),
+    ).fetchone()
+    if gate is None or gate["submitted_at"] is not None:
+        raise SchedulerError(SchedulerErrorCode.GATE_NOT_RESOLVED, turn_id=turn_id)
+
+    pending = pv_store.get_pending(conn, turn_id)
+    content: str
+    version: int
+    if pending is not None and pending.content_state is ContentState.COMPLETE:
+        if pv_store.apply_pending(conn, turn_id, pending.version, _utc_now()) != 1:
+            raise SchedulerError(
+                SchedulerErrorCode.STATE_INCONSISTENT, turn_id=turn_id
+            )
+        if pv_store.set_turn_pointer(conn, turn_id, pending.version) != 1:
+            raise SchedulerError(
+                SchedulerErrorCode.STATE_INCONSISTENT, turn_id=turn_id
+            )
+        content = pending.plan_content
+        version = pending.version
+    else:
+        row = conn.execute(
+            "SELECT plan_version FROM turns WHERE turn_id = ?", (turn_id,)
+        ).fetchone()
+        pointer = None if row is None else row["plan_version"]
+        active = (
+            None
+            if pointer is None
+            else pv_store.get_version(conn, turn_id, int(pointer))
+        )
+        if active is None or active.status is not PlanVersionStatus.APPLIED:
+            raise SchedulerError(
+                SchedulerErrorCode.STATE_INCONSISTENT, turn_id=turn_id
+            )
+        content = active.plan_content
+        version = active.version
+        # 驳回留下的是 metadata-only 版本（只有理由、没有节点），不能让它
+        # 在放行后被 after_event 钩子误应用；直接作废，指针留在生效版本。
+        if pending is not None:
+            pv_store.mark_superseded(conn, turn_id, version)
+
+    materialized = materialize_plan(
+        conn, turn_id=turn_id, version=version, plan_content=content
+    )
+    if materialized.reason is MaterializeReason.INVALID_PLAN:
+        raise SchedulerError(SchedulerErrorCode.STATE_INCONSISTENT, turn_id=turn_id)
+    cursor = conn.execute(
+        "UPDATE gates SET state = 'APPROVED', submitted_at = ? "
+        "WHERE gate_id = ? AND submitted_at IS NULL",
+        (_utc_now(), str(gate["gate_id"])),
+    )
+    if cursor.rowcount != 1:
+        raise SchedulerError(SchedulerErrorCode.STATE_INCONSISTENT, turn_id=turn_id)
+
+
 _STEPS_EFFECTS: dict[
     StepsEffect, Callable[[sqlite3.Connection, str, EventPayload], None]
 ] = {
@@ -207,6 +278,7 @@ _STEPS_EFFECTS: dict[
     StepsEffect.START_STEP: _apply_effect_start,
     StepsEffect.COMPLETE_CURRENT: _apply_effect_complete,
     StepsEffect.COMPLETE_AND_START_NEXT: _apply_effect_complete_and_start,
+    StepsEffect.PLAN_APPROVAL: _apply_effect_plan_approval,
 }
 
 
@@ -246,6 +318,7 @@ def create_turn(
     student_id: str,
     topic: str,
     *,
+    require_plan_approval: bool = False,
     turn_id: str | None = None,
     event_id: str | None = None,
     client_request_id: str | None = None,
@@ -256,7 +329,12 @@ def create_turn(
     turn_id = turn_id or str(uuid.uuid4())
     event_id = event_id or str(uuid.uuid4())
     payload = parse(
-        TurnEvent.TURN_CREATED, {"student_id": student_id, "topic": topic}
+        TurnEvent.TURN_CREATED,
+        {
+            "student_id": student_id,
+            "topic": topic,
+            "require_plan_approval": bool(require_plan_approval),
+        },
     )
     transition = lookup(None, TurnEvent.TURN_CREATED)[0]
     now = _utc_now()
@@ -269,8 +347,8 @@ def create_turn(
         conn.execute(
             "INSERT INTO turns "
             "(turn_id, student_id, topic, status, seq, created_at, updated_at, "
-            "client_request_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "client_request_id, require_plan_approval) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 turn_id,
                 student_id,
@@ -280,6 +358,7 @@ def create_turn(
                 now,
                 now,
                 client_request_id,
+                1 if require_plan_approval else 0,
             ),
         )
         conn.execute(

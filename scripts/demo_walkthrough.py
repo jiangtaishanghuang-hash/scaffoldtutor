@@ -57,6 +57,25 @@ PLAN = {
     ],
 }
 
+GATE_MATERIALS = [
+    {"node_ref": "kp-2.1", "title": "二次函数定义与图像"},
+    {"node_ref": "kp-2.2", "title": "开口方向与顶点"},
+    {"node_ref": "kp-2.3", "title": "最值与实际应用"},
+]
+
+GATE_EDITED_PLAN = {
+    "plan_id": "plan-gate-demo",
+    "nodes": [
+        {"node_id": "n-1", "node_ref": "kp-2.1", "title": "二次函数定义与图像（复习）"},
+        {"node_id": "n-2", "node_ref": "kp-2.2", "title": "开口方向与顶点"},
+        {"node_id": "n-3", "node_ref": "kp-2.3", "title": "最值与实际应用"},
+    ],
+    "dependencies": [
+        {"from_node": "n-1", "to_node": "n-3"},
+        {"from_node": "n-3", "to_node": "n-2"},
+    ],
+}
+
 
 def title(text: str) -> None:
     print(f"\n▶ {text}")
@@ -187,7 +206,59 @@ def main() -> None:
     other = student.get("/api/turns/turn-does-not-exist")
     print("   学生查别人的回合：HTTP", other.status_code, other.json()["error"]["code"])
 
-    print("\n✅ 走查完成：35 路径 / 43 operation，13 类事件，735 条测试。")
+    title("10. 计划级人工放行（opt-in）：生成 → 驳回 → 代改 → 放行")
+    gated = show(
+        "POST /api/turns (gated)",
+        student.post(
+            "/api/turns",
+            json={
+                "student_id": "usr-s11",
+                "topic": "门禁演示：二次函数最值",
+                "require_plan_approval": True,
+            },
+        ),
+    )
+    gated_id = gated["turn_id"]
+    show(
+        "POST /plan/generate (materials)",
+        student.post(
+            f"/api/turns/{gated_id}/plan/generate",
+            json={"goal": "掌握二次函数最值", "materials": GATE_MATERIALS},
+        ),
+    )
+    gated_detail = show("GET /api/turns/{id} (gated)", student.get(f"/api/turns/{gated_id}"))
+    print(
+        "   状态=", gated_detail["turn"]["status"],
+        " 步骤数=", len(gated_detail.get("steps") or []),
+        " gate=", (gated_detail.get("gate") or {}).get("status"),
+    )
+    if gated_detail["turn"]["status"] != "PENDING_GATE" or gated_detail.get("steps"):
+        raise SystemExit("门禁未生效：生成后应停在 PENDING_GATE 且步骤为空")
+    show(
+        "POST /plan/reject (student)",
+        student.post(
+            f"/api/turns/{gated_id}/plan/reject",
+            json={"reason": "先补基础：希望先复习配方再学最值"},
+        ),
+    )
+    show(
+        "POST /plan-versions (teacher)",
+        teacher.post(
+            f"/api/turns/{gated_id}/plan-versions",
+            json={"mode": "direct", "plan": GATE_EDITED_PLAN, "reason": "按学生留言调整顺序"},
+        ),
+    )
+    approved = show("POST /plan/approve (teacher)", teacher.post(f"/api/turns/{gated_id}/plan/approve"))
+    print(
+        "   放行后 status=", approved.get("status"),
+        " plan_version=", approved.get("plan_version"),
+        " steps_created=", approved.get("steps_created"),
+    )
+    if approved.get("status") != "READY" or approved.get("steps_created") != 3:
+        raise SystemExit("放行未生效：应 READY 且展开 3 步")
+    show("POST /steps/1/start (gated)", student.post(f"/api/turns/{gated_id}/steps/1/start"))
+
+    print("\n✅ 走查完成：52 路径 / 63 operation，16 类事件，846 条测试。")
 
 
 if __name__ == "__main__":

@@ -598,6 +598,53 @@ interface RejectPlanDto {
   next_action: string
 }
 
+export interface ApprovePlanResult {
+  turnId: string
+  gateId: string
+  planVersion: number | null
+  status: string
+  stepsCreated: number
+}
+
+interface ApprovePlanDto {
+  turn_id: string
+  gate_id: string
+  plan_version: number | null
+  status: string
+  steps_created: number
+}
+
+/**
+ * 教师放行停在待确认的计划：应用当前待生效版本（若有）并展开执行图。
+ * 只允许教师、且回合必须停在 PENDING_GATE，其余状态是 409。
+ */
+export async function approvePlan(
+  turnId: string
+): Promise<HttpResult<ApprovePlanResult>> {
+  const result = await request<ApprovePlanDto>({
+    method: 'POST',
+    path: `/api/turns/${encodeURIComponent(turnId)}/plan/approve`
+  })
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error }
+  }
+  const data = result.data
+  if (!data) {
+    return failure(result.status, 'UNKNOWN')
+  }
+  return {
+    ok: true,
+    status: result.status,
+    data: {
+      turnId: data.turn_id,
+      gateId: data.gate_id,
+      planVersion: data.plan_version,
+      status: data.status,
+      stepsCreated: data.steps_created
+    }
+  }
+}
+
 /**
  * 学生驳回当前待确认的计划：落一个新版本（PENDING），修订指令进 reason。
  * 后端只允许在 PENDING_GATE 调用，其余状态是 409。

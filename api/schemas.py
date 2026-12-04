@@ -16,6 +16,8 @@ class HealthResponse(BaseModel):
 class TurnCreateRequest(BaseModel):
     student_id: str = Field(min_length=1, max_length=64)
     topic: str = Field(min_length=1, max_length=500)
+    # 计划级人工门禁：默认关闭，开启后计划生成完停在 PENDING_GATE。
+    require_plan_approval: bool = False
 
     @field_validator("student_id", "topic")
     @classmethod
@@ -261,6 +263,16 @@ class PlanRejectResponse(BaseModel):
     version: int = Field(ge=1)
     plan_status: str
     next_action: Literal["regenerate"]
+
+
+class PlanApproveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str
+    gate_id: str
+    plan_version: int | None = None
+    status: TurnStatus
+    steps_created: int = Field(ge=0)
 
 
 class TeacherTurnItem(BaseModel):

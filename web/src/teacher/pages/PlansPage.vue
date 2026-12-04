@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import 'vant/es/toast/style'
 import {
+  approvePlan,
   createPlanVersion,
   fetchCurrentPlan,
   fetchPlanDiff,
@@ -60,6 +61,7 @@ const versions = ref<PlanVersion[]>([])
 const currentPlan = ref<CurrentPlan | null>(null)
 const detailLoading = ref(false)
 const submitting = ref(false)
+const approving = ref(false)
 
 const diff = ref<PlanDiff | null>(null)
 const diffLoading = ref(false)
@@ -270,8 +272,8 @@ async function submit(): Promise<void> {
   if (result.ok && result.data) {
     showToast(
       mode.value === 'suggest'
-        ? `已提交建议 v${result.data.version}，待边界生效`
-        : `已代改 v${result.data.version}，待边界生效`
+        ? `已提交建议 v${result.data.version}，待采纳`
+        : `已代改 v${result.data.version}，放行时生效`
     )
     planJson.value = ''
     reason.value = ''
@@ -280,6 +282,33 @@ async function submit(): Promise<void> {
   }
   if (!handleAuth(result.status)) {
     showToast(failMessage(result.status, '提交失败，请稍后重试'))
+  }
+}
+
+async function approve(): Promise<void> {
+  const turn = selected.value
+  if (turn === null || approving.value) {
+    return
+  }
+
+  approving.value = true
+  const result = await approvePlan(turn.turnId)
+  approving.value = false
+
+  if (result.ok && result.data) {
+    showToast(`已放行 v${result.data.planVersion ?? '—'}，展开 ${result.data.stepsCreated} 步`)
+    const fresh = await fetchTeacherTurns()
+    if (fresh.ok) {
+      turns.value = fresh.data ?? []
+      const current = turns.value.find((item) => item.turnId === turn.turnId)
+      if (current) {
+        await selectTurn(current)
+      }
+    }
+    return
+  }
+  if (!handleAuth(result.status)) {
+    showToast(failMessage(result.status, '放行失败，请稍后重试'))
   }
 }
 
@@ -317,8 +346,8 @@ onMounted(() => {
 <template>
   <section class="plans">
     <p class="plans__desc">
-      选择学生回合 → 查看当前计划与版本 → 提出调整建议或代改。变更在阶段/闸门边界生效，
-      不会打断学生当前节点。
+      选择学生回合 → 查看当前计划与版本 → 提出调整建议或代改。待确认计划由教师放行后生效；
+      其余变更在阶段/闸门边界生效，不会打断学生当前节点。
     </p>
 
     <div class="plans__grid">
@@ -353,6 +382,23 @@ onMounted(() => {
             节点 {{ currentPlan.nodeCount }} · 依赖 {{ currentPlan.dependencyCount }} ·
             {{ currentPlan.available ? '内容可读' : '仅元数据' }}
           </p>
+
+          <div v-if="selected?.status === 'PENDING_GATE'" class="plans__gate">
+            <p class="plans__gate-text">
+              该回合的计划停在待确认。学生可提修订，教师可先代改再放行；
+              放行后按当前待生效版本展开执行图。
+            </p>
+            <van-button
+              type="primary"
+              block
+              round
+              :loading="approving"
+              :disabled="submitting"
+              @click="approve"
+            >
+              放行计划
+            </van-button>
+          </div>
 
           <h3 class="plans__subtitle">计划结构</h3>
           <PlanDagView
@@ -531,6 +577,22 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   color: #646566;
+}
+.plans__gate {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 12px 0 4px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  border-radius: 6px;
+}
+.plans__gate-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #ad6800;
 }
 .plans__diff-controls {
   display: flex;
