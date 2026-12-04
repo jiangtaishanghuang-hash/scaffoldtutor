@@ -45,6 +45,8 @@ export interface TimelineEntry {
   isKnown: boolean
   /** 事件自带的知识点引用（HINT_SHOWN / STEP_FAILED 等），没有则为 null。 */
   nodeRef: string | null
+  /** 事件自带的步骤序号（STEP_STARTED / STEP_COMPLETED 等），没有则为 null。 */
+  orderNo: number | null
 }
 
 export interface TimelineModel {
@@ -147,13 +149,21 @@ function toEntry(entry: ReplayEntryInput): TimelineEntry {
     isTransition: entry.is_transition,
     isDivergence: entry.is_divergence,
     isKnown: !(entry.from_state === null && entry.to_state === null),
-    nodeRef: readNodeRef(entry.payload)
+    nodeRef: readNodeRef(entry.payload),
+    orderNo: readOrderNo(entry.payload)
   }
 }
 
 function readNodeRef(payload: Record<string, unknown>): string | null {
   const value = payload.node_ref
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
+function readOrderNo(payload: Record<string, unknown>): number | null {
+  const value = payload.order_no
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1
+    ? value
+    : null
 }
 
 export function toTimelineModel(report: ReplayReportInput | null): TimelineModel {

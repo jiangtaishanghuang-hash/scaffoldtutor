@@ -17,13 +17,15 @@ const props = defineProps<{
   pageSize?: number
 }>()
 
-const emit = defineEmits<{ (event: 'select-entry', nodeRef: string | null): void }>()
+const emit = defineEmits<{
+  (event: 'select-entry', payload: { nodeRef: string | null; orderNo: number | null }): void
+}>()
 
 const selectedSeq = ref<number | null>(null)
 
 function onEntryClick(entry: TimelineEntry): void {
   selectedSeq.value = entry.seq
-  emit('select-entry', entry.nodeRef)
+  emit('select-entry', { nodeRef: entry.nodeRef, orderNo: entry.orderNo })
 }
 
 const DEFAULT_PAGE_SIZE = 20

@@ -18,6 +18,7 @@ import {
 } from '@/api/planVersions'
 import { buildLoginRedirect } from '@/auth/redirect'
 import { useAuthStore } from '@/stores/auth'
+import { fetchTurnSteps } from '@/api/steps'
 import PlanDiffPanel from '@/teacher/components/PlanDiffPanel.vue'
 import PlanDagView from '@/teacher/components/PlanDagView.vue'
 import PlanTimeline from '@/teacher/components/PlanTimeline.vue'
@@ -34,16 +35,25 @@ const turnsLoading = ref(true)
 const selected = ref<TeacherTurn | null>(null)
 /** 时间轴点事件后在计划结构里高亮的知识点；没有 node_ref 的事件置空。 */
 const activeNodeRef = ref('')
+/** 命中的步骤序号（用于在卡片上标"第 N 步"）。 */
+const activeOrderNo = ref<number | null>(null)
+/** 本回合执行图：order_no → node_ref，用于只有 order_no 的事件反查节点。 */
+const nodeRefByOrder = ref(new Map<number, string>())
+/** 节点 → 该节点的步骤序号列表，卡片上显示"第 1–2 步"。 */
+const ordersByRef = ref(new Map<string, number[]>())
 
-function onTimelineSelect(nodeRef: string | null): void {
-  if (nodeRef === null) {
+function onTimelineSelect(payload: { nodeRef: string | null; orderNo: number | null }): void {
+  const resolved =
+    payload.nodeRef ?? (payload.orderNo === null ? null : nodeRefByOrder.value.get(payload.orderNo) ?? null)
+  activeOrderNo.value = payload.orderNo
+  if (resolved === null) {
     activeNodeRef.value = ''
     return
   }
   // 同一个节点连续点两次也要重新触发滚动：先清空再赋值
   activeNodeRef.value = ''
   void Promise.resolve().then(() => {
-    activeNodeRef.value = nodeRef
+    activeNodeRef.value = resolved
   })
 }
 const versions = ref<PlanVersion[]>([])
@@ -173,12 +183,30 @@ async function selectTurn(turn: TeacherTurn): Promise<void> {
   diffSeq.value += 1
   fromVersion.value = null
   toVersion.value = null
+  activeNodeRef.value = ''
+  activeOrderNo.value = null
+  nodeRefByOrder.value = new Map()
+  ordersByRef.value = new Map()
 
-  const [versionResult, planResult] = await Promise.all([
+  const [versionResult, planResult, stepsResult] = await Promise.all([
     fetchPlanVersions(turn.turnId),
-    fetchCurrentPlan(turn.turnId)
+    fetchCurrentPlan(turn.turnId),
+    fetchTurnSteps(turn.turnId)
   ])
   detailLoading.value = false
+
+  if (stepsResult.ok && stepsResult.data) {
+    const byOrder = new Map<number, string>()
+    const byRef = new Map<string, number[]>()
+    for (const step of stepsResult.data.steps) {
+      byOrder.set(step.orderNo, step.nodeRef)
+      const orders = byRef.get(step.nodeRef) ?? []
+      orders.push(step.orderNo)
+      byRef.set(step.nodeRef, orders)
+    }
+    nodeRefByOrder.value = byOrder
+    ordersByRef.value = byRef
+  }
 
   if (versionResult.ok && versionResult.data) {
     versions.value = versionResult.data.versions
@@ -333,6 +361,8 @@ onMounted(() => {
             :available="currentPlan.available"
             :content-state="currentPlan.contentState"
             :active-ref="activeNodeRef"
+            :active-order-no="activeOrderNo"
+            :orders-by-ref="ordersByRef"
           />
 
           <h3 class="plans__subtitle">版本差异</h3>

@@ -15,6 +15,10 @@ const props = defineProps<{
   executionOrder?: ReadonlyArray<string>
   /** 由时间轴联动传入：命中该知识点时高亮并滚到可见。 */
   activeRef?: string
+  /** 命中的步骤序号（事件带 order_no 但没有 node_ref 时也能定位）。 */
+  activeOrderNo?: number | null
+  /** 节点 → 该节点的步骤序号列表（来自执行图步骤），用于在卡片上标"第 N 步"。 */
+  ordersByRef?: ReadonlyMap<string, number[]>
 }>()
 
 const cardRefs = new Map<string, HTMLElement>()
@@ -36,6 +40,30 @@ watch(
 )
 
 const TITLE_MAX_CHARS = 200
+
+/** 卡片上的步骤标签：单个步骤"第 2 步"，连续多个"第 1–3 步"。 */
+function stepLabel(nodeRef: string): string {
+  const orders = props.ordersByRef?.get(nodeRef)
+  if (orders === undefined || orders.length === 0) {
+    return ''
+  }
+  return orders.length === 1
+    ? `第 ${orders[0]} 步`
+    : `第 ${orders[0]}–${orders[orders.length - 1]} 步`
+}
+
+function isActiveCard(nodeRef: string): boolean {
+  return props.activeRef === nodeRef
+}
+
+/** 事件带的是具体某一步时，把该节点卡片上的步骤标记也点亮。 */
+function isActiveStep(nodeRef: string): boolean {
+  const orderNo = props.activeOrderNo
+  if (orderNo === null || orderNo === undefined) {
+    return false
+  }
+  return (props.ordersByRef?.get(nodeRef) ?? []).includes(orderNo)
+}
 
 const expanded = ref(false)
 
@@ -106,9 +134,16 @@ function truncateTitle(value: string): string {
             :key="card.nodeId"
             :ref="(element) => setCardRef(card.nodeRef, element)"
             class="dag__card"
-            :class="{ 'dag__card--active': props.activeRef === card.nodeRef }"
+            :class="{ 'dag__card--active': isActiveCard(card.nodeRef) }"
           >
             <span class="dag__badge">#{{ card.topoIndex }}</span>
+            <span
+              v-if="stepLabel(card.nodeRef) !== ''"
+              class="dag__step"
+              :class="{ 'dag__step--active': isActiveStep(card.nodeRef) }"
+            >
+              {{ stepLabel(card.nodeRef) }}
+            </span>
             <div class="dag__card-body">
               <span class="dag__ref" :title="displayText(card.nodeRef)">
                 {{ displayText(card.nodeRef) }}
@@ -225,6 +260,22 @@ function truncateTitle(value: string): string {
   color: #fff;
   border-radius: 10px;
   background: #1989fa;
+}
+.dag__step {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  background: #eff6ff;
+}
+.dag__step--active {
+  color: #fff;
+  border-color: #2563eb;
+  background: #2563eb;
 }
 .dag__card-body {
   display: flex;
