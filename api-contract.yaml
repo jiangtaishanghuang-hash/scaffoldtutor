@@ -3506,6 +3506,17 @@ components:
         to_reason:
           type: [string, 'null']
 
+    PathLevelChangeView:
+      type: object
+      required: [node_ref]
+      properties:
+        node_ref:
+          type: string
+        from_level:
+          type: [string, 'null']
+        to_level:
+          type: [string, 'null']
+
     PathDiffResponse:
       type: object
       required: [turn_id, from_version, to_version, changed_count]
@@ -3520,6 +3531,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PathChangeView'
+        level_changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathLevelChangeView'
         changed_count:
           type: integer
           minimum: 0
@@ -3665,6 +3680,14 @@ components:
           minimum: 0
         last_activity:
           type: [string, 'null']
+        previous_completed:
+          type: integer
+          minimum: 0
+          description: 上一周期（等长窗口）的完成步数，用于同期对比
+        previous_hints:
+          type: integer
+          minimum: 0
+          description: 上一周期的提示数
 
     ClassReportResponse:
       type: object
@@ -3721,6 +3744,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StudentReportView'
+        previous_start_date:
+          type: string
+        previous_end_date:
+          type: string
+        previous_turns:
+          type: integer
+          minimum: 0
+        previous_completed:
+          type: integer
+          minimum: 0
+        previous_hints:
+          type: integer
+          minimum: 0
+        previous_failed:
+          type: integer
+          minimum: 0
+        previous_submissions:
+          type: integer
+          minimum: 0
 
     SubmissionCreateRequest:
       type: object

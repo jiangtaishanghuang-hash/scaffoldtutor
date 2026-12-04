@@ -176,11 +176,18 @@ export interface PathChange {
   toReason: string | null
 }
 
+export interface PathLevelChange {
+  nodeRef: string
+  fromLevel: string | null
+  toLevel: string | null
+}
+
 export interface PathDiff {
   turnId: string
   fromVersion: number
   toVersion: number
   changes: PathChange[]
+  levelChanges: PathLevelChange[]
   changedCount: number
 }
 
@@ -194,11 +201,18 @@ interface PathChangeDto {
   to_reason: string | null
 }
 
+interface PathLevelChangeDto {
+  node_ref: string
+  from_level: string | null
+  to_level: string | null
+}
+
 interface PathDiffDto {
   turn_id: string
   from_version: number
   to_version: number
   changes: PathChangeDto[]
+  level_changes: PathLevelChangeDto[]
   changed_count: number
 }
 
@@ -221,6 +235,11 @@ export function toPathDiff(dto: PathDiffDto): PathDiff {
       change: asChangeKind(item.change),
       fromReason: item.from_reason,
       toReason: item.to_reason
+    })),
+    levelChanges: (dto.level_changes ?? []).map((item) => ({
+      nodeRef: item.node_ref,
+      fromLevel: item.from_level,
+      toLevel: item.to_level
     })),
     changedCount: dto.changed_count
   }

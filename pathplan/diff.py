@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Mapping
 
 from pathplan.models import PathActionItem
 
@@ -29,10 +30,39 @@ class PathChange:
 
 
 @dataclass(frozen=True)
+class LevelChange:
+    """证据漂移：两次建议之间，某节点的判定依据变了（不是教师改判）。"""
+
+    node_ref: str
+    from_level: str | None
+    to_level: str | None
+
+
+@dataclass(frozen=True)
 class PathDiff:
     from_version: int
     to_version: int
     changes: tuple[PathChange, ...] = ()
+    level_changes: tuple[LevelChange, ...] = ()
+
+
+def diff_levels(
+    old: Mapping[str, str], new: Mapping[str, str]
+) -> tuple[LevelChange, ...]:
+    """只输出判定发生了变化的节点；缺失的一侧记 None（新增/消失的节点也算漂移）。
+
+    与 `diff_actions` 的差别：那个回答"教师改了什么判断"，这个回答"证据变了没"。
+    两者可能同时变（学生补做 → 摘要变 → 建议也跟着变），所以要分开呈现，
+    否则教师分不清是自己改的还是学生做的。
+    """
+    changes: list[LevelChange] = []
+    for ref in sorted(set(old) | set(new)):
+        before = old.get(ref)
+        after = new.get(ref)
+        if before == after:
+            continue
+        changes.append(LevelChange(node_ref=ref, from_level=before, to_level=after))
+    return tuple(changes)
 
 
 def diff_actions(

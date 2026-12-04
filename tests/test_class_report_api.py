@@ -205,9 +205,48 @@ def test_other_teacher_gets_404(db):
     assert excinfo.value.code == "CLASS_NOT_FOUND"
 
 
+def test_previous_window_is_empty_without_older_events(db):
+    _seed()
+    report = _call()
+    # OLD（2025-12-20）落在上一周期（12-21..12-27）之外
+    assert report.previous_start_date == "2025-12-21"
+    assert report.previous_end_date == "2025-12-27"
+    assert report.previous_completed == 0
+    assert report.previous_hints == 0
+
+
+def test_previous_window_counts_same_way(db):
+    _seed()
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            for seq, (event_id, event_type) in enumerate(
+                (("ev-prev-1", "STEP_COMPLETED"), ("ev-prev-2", "HINT_SHOWN")), start=8
+            ):
+                conn.execute(
+                    "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (event_id, TURN_ID, event_type, json.dumps({}), seq, "2025-12-24T00:00:00+00:00"),
+                )
+    finally:
+        conn.close()
+
+    report = _call()
+    assert report.previous_completed == 1
+    assert report.previous_hints == 1
+    # 本周口径不受影响：上一周期的事件不进主窗口
+    assert report.completed == 1
+    assert report.hints == 2
+    students = {item.student_id: item for item in report.students}
+    assert students["stu-001"].previous_completed == 1
+    assert students["stu-001"].previous_hints == 1
+    assert students["stu-002"].previous_hints == 0
+
+
 def test_unknown_class_gets_same_404(db):
     _seed()
     with pytest.raises(ApiError) as excinfo:
         class_report(class_id="cls-none", days=7, principal=TEACHER)
     assert excinfo.value.status_code == 404
     assert excinfo.value.code == "CLASS_NOT_FOUND"
+

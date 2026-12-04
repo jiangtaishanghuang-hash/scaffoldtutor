@@ -65,6 +65,13 @@ def class_report(
         confirmed_evaluations=report.confirmed_evaluations,
         mean_abs_diff=report.mean_abs_diff,
         hit_rate=report.hit_rate,
+        previous_start_date=report.previous_start_date,
+        previous_end_date=report.previous_end_date,
+        previous_turns=report.previous_turns,
+        previous_completed=report.previous_completed,
+        previous_hints=report.previous_hints,
+        previous_failed=report.previous_failed,
+        previous_submissions=report.previous_submissions,
         students=[
             StudentReportView(
                 student_id=item.student_id,
@@ -77,6 +84,8 @@ def class_report(
                 submissions=item.submissions,
                 assessments=item.assessments,
                 last_activity=item.last_activity,
+                previous_completed=item.previous_completed,
+                previous_hints=item.previous_hints,
             )
             for item in report.students
         ],

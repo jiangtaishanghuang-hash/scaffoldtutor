@@ -20,6 +20,7 @@ from api.schemas import (
     PathAdjustmentListResponse,
     PathAdjustmentView,
     PathChangeView,
+    PathLevelChangeView,
     PathDecisionRequest,
     PathDiffResponse,
 )
@@ -142,6 +143,14 @@ def diff_adjustments(
                 to_reason=change.to_reason,
             )
             for change in result.changes
+        ],
+        level_changes=[
+            PathLevelChangeView(
+                node_ref=change.node_ref,
+                from_level=change.from_level,
+                to_level=change.to_level,
+            )
+            for change in result.level_changes
         ],
         changed_count=len(result.changes),
     )

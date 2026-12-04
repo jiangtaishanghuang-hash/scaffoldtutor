@@ -42,6 +42,8 @@ class StudentReport:
     submissions: int
     assessments: int
     last_activity: str | None
+    previous_completed: int = 0
+    previous_hints: int = 0
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,13 @@ class ClassReport:
     mean_abs_diff: float | None
     hit_rate: float | None
     students: tuple[StudentReport, ...] = field(default=())
+    previous_start_date: str = ""
+    previous_end_date: str = ""
+    previous_turns: int = 0
+    previous_completed: int = 0
+    previous_hints: int = 0
+    previous_failed: int = 0
+    previous_submissions: int = 0
 
 
 def _parse_day(value: str) -> date:
@@ -182,6 +191,19 @@ def build_report(
         buckets.values(), key=lambda item: (item.completed, item.hints), reverse=True
     )
 
+    previous_start = start_day - timedelta(days=days)
+    previous_start_text = f"{previous_start.isoformat()}T00:00:00"
+    previous_end_text = start_text
+    previous = _window_counts(conn, class_id, previous_start_text, previous_end_text)
+    students = [
+        _replace(
+            item,
+            previous_completed=int(previous.get(item.student_id, {}).get("completed", 0)),
+            previous_hints=int(previous.get(item.student_id, {}).get("hints", 0)),
+        )
+        for item in students
+    ]
+
     degraded = 0
     confirmed = 0
     diffs: list[int] = []
@@ -229,7 +251,52 @@ def build_report(
         mean_abs_diff=mean_abs,
         hit_rate=hit_rate,
         students=tuple(students),
+        previous_start_date=previous_start.isoformat(),
+        previous_end_date=(start_day - timedelta(days=1)).isoformat(),
+        previous_turns=sum(int(item.get("turns", 0)) for item in previous.values()),
+        previous_completed=sum(int(item.get("completed", 0)) for item in previous.values()),
+        previous_hints=sum(int(item.get("hints", 0)) for item in previous.values()),
+        previous_failed=sum(int(item.get("failed", 0)) for item in previous.values()),
+        previous_submissions=sum(
+            int(item.get("submissions", 0)) for item in previous.values()
+        ),
     )
+
+
+def _window_counts(
+    conn: sqlite3.Connection, class_id: str, start_text: str, end_text: str
+) -> dict[str, dict[str, int]]:
+    """窗口内的逐学生计数（上一周期对比用；口径与主窗口完全一致）。"""
+    counts: dict[str, dict[str, int]] = {}
+    for row in conn.execute(
+        "SELECT t.student_id AS student_id, e.type AS type, COUNT(*) AS total "
+        "FROM events e JOIN turns t ON t.turn_id = e.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE a.class_id = ? AND e.created_at >= ? AND e.created_at < ? "
+        "GROUP BY t.student_id, e.type",
+        (class_id, start_text, end_text),
+    ).fetchall():
+        student_id = str(row["student_id"])
+        bucket = counts.setdefault(student_id, {})
+        event_type = str(row["type"])
+        total = int(row["total"] or 0)
+        if event_type == "TURN_CREATED":
+            bucket["turns"] = bucket.get("turns", 0) + total
+        field_name = _EVENT_FIELDS.get(event_type)
+        if field_name is not None:
+            bucket[field_name] = bucket.get(field_name, 0) + total
+
+    for row in conn.execute(
+        "SELECT t.student_id AS student_id, COUNT(*) AS total "
+        "FROM submissions s JOIN turns t ON t.turn_id = s.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE a.class_id = ? AND s.created_at >= ? AND s.created_at < ? "
+        "GROUP BY t.student_id",
+        (class_id, start_text, end_text),
+    ).fetchall():
+        student_id = str(row["student_id"])
+        counts.setdefault(student_id, {})["submissions"] = int(row["total"] or 0)
+    return counts
 
 
 def _replace(item: StudentReport, **changes: object) -> StudentReport:

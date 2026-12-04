@@ -204,11 +204,19 @@ def compare_versions(
                     f"version {from_version} not found",
                 )
 
-        return diff.diff_actions(
+        actions_diff = diff.diff_actions(
             from_row.actions,
             to_row.actions,
             from_version=from_version,
             to_version=to_version,
+        )
+        return diff.PathDiff(
+            from_version=actions_diff.from_version,
+            to_version=actions_diff.to_version,
+            changes=actions_diff.changes,
+            level_changes=diff.diff_levels(
+                from_row.summary_snapshot, to_row.summary_snapshot
+            ),
         )
     except PathError:
         raise

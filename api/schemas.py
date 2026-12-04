@@ -782,11 +782,20 @@ class PathChangeView(BaseModel):
     to_reason: str | None = None
 
 
+class PathLevelChangeView(BaseModel):
+    """证据漂移：判定依据变了（不是教师改判）。"""
+
+    node_ref: str
+    from_level: str | None = None
+    to_level: str | None = None
+
+
 class PathDiffResponse(BaseModel):
     turn_id: str
     from_version: int
     to_version: int
     changes: list[PathChangeView] = Field(default_factory=list)
+    level_changes: list[PathLevelChangeView] = Field(default_factory=list)
     changed_count: int
 
 
@@ -850,6 +859,8 @@ class StudentReportView(BaseModel):
     submissions: int = Field(ge=0)
     assessments: int = Field(ge=0)
     last_activity: str | None = None
+    previous_completed: int = Field(default=0, ge=0)
+    previous_hints: int = Field(default=0, ge=0)
 
 
 class ClassReportResponse(BaseModel):
@@ -873,3 +884,10 @@ class ClassReportResponse(BaseModel):
     mean_abs_diff: float | None = None
     hit_rate: float | None = None
     students: list[StudentReportView] = Field(default_factory=list)
+    previous_start_date: str = ""
+    previous_end_date: str = ""
+    previous_turns: int = Field(default=0, ge=0)
+    previous_completed: int = Field(default=0, ge=0)
+    previous_hints: int = Field(default=0, ge=0)
+    previous_failed: int = Field(default=0, ge=0)
+    previous_submissions: int = Field(default=0, ge=0)

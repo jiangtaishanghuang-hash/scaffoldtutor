@@ -26,6 +26,26 @@ const diffText = computed(() => {
   return `平均绝对差异 ${item.meanAbsDiff.toFixed(2)} 分，命中率 ${((item.hitRate ?? 0) * 100).toFixed(1)}%`
 })
 
+const previousText = computed(() => {
+  const item = report.value
+  if (item === null) {
+    return ''
+  }
+  const total =
+    item.previousCompleted + item.previousHints + item.previousFailed + item.previousSubmissions
+  if (total === 0) {
+    return '上一周期没有记录（首次周报或窗口前无活动）'
+  }
+  const trend = (before: number, after: number): string => {
+    const delta = after - before
+    if (delta === 0) {
+      return '持平'
+    }
+    return delta > 0 ? `+${delta}` : String(delta)
+  }
+  return `上一周期（${item.previousStartDate} → ${item.previousEndDate}）：完成 ${item.previousCompleted} → ${item.completed}（${trend(item.previousCompleted, item.completed)}）｜提示 ${item.previousHints} → ${item.hints}（${trend(item.previousHints, item.hints)}）`
+})
+
 async function load(): Promise<void> {
   if (props.classId === '') {
     return
@@ -102,6 +122,7 @@ onMounted(() => {
         {{ rangeText }}
         <span class="report__hint">（右端取最后一条事件所在日，不随打开时间变化）</span>
       </p>
+      <p class="report__previous">{{ previousText }}</p>
       <ul class="report__stats">
         <li class="report__stat">
           <span class="report__stat-value">{{ report.activeStudents }}/{{ report.studentCount }}</span>
@@ -188,6 +209,12 @@ onMounted(() => {
 
 .report__hint {
   color: #969799;
+}
+
+.report__previous {
+  margin: 4px 0 0;
+  color: #d48806;
+  font-size: 12px;
 }
 
 .report__note {

@@ -26,6 +26,22 @@ const proposed = computed<PathAdjustment | null>(() =>
   items.value.find((item) => item.state === 'proposed') ?? null
 )
 const diff = ref<PathDiff | null>(null)
+const diffLevelCount = computed(() => diff.value?.levelChanges.length ?? 0)
+
+const LEVEL_LABELS: Record<string, string> = {
+  mastered: '已掌握',
+  needs_review: '需复习',
+  in_progress: '进行中',
+  not_started: '未开始',
+  insufficient: '证据不足'
+}
+
+function levelLabel(level: string | null): string {
+  if (level === null) {
+    return '（无记录）'
+  }
+  return LEVEL_LABELS[level] ?? level
+}
 
 const changeLabels: Record<string, string> = {
   added: '新增',
@@ -179,6 +195,19 @@ watch(
           </li>
         </ul>
       </div>
+      <div v-if="diff !== null && diffLevelCount > 0" class="path-adjust__drift">
+        <p class="path-adjust__diff-head">判定依据变化：{{ diffLevelCount }} 个节点的证据变了（不是教师改判）</p>
+        <ul class="path-adjust__diff-list">
+          <li v-for="item in diff.levelChanges" :key="item.nodeRef" class="path-adjust__diff-item">
+            <span class="path-adjust__diff-kind path-adjust__diff-kind--drift">漂移</span>
+            <span class="path-adjust__ref">{{ item.nodeRef }}</span>
+            <span class="path-adjust__diff-actions">
+              {{ levelLabel(item.fromLevel) }} → {{ levelLabel(item.toLevel) }}
+            </span>
+          </li>
+        </ul>
+      </div>
+
       <p v-else-if="diff !== null" class="path-adjust__hint">
         与上一版判断一致（v{{ diff.fromVersion }} → v{{ diff.toVersion }}）。
       </p>
@@ -333,5 +362,17 @@ watch(
 
 .path-adjust__diff-actions {
   color: #323233;
+}
+
+.path-adjust__drift {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fffdf5;
+}
+
+.path-adjust__diff-kind--drift {
+  background: #f0f5ff;
+  color: #2f54eb;
 }
 </style>

@@ -144,6 +144,38 @@ def test_default_compares_latest_two_versions(db):
     assert change.to_action == "review"
 
 
+def test_level_changes_report_evidence_drift(db):
+    """证据变了（3 次提示）时，除了动作改了，还要指出"判定依据"从哪变到哪。"""
+    _seed()
+    _two_versions()
+
+    result = diff_adjustments(TURN_ID, principal=TEACHER)
+
+    drift = {item.node_ref: item for item in result.level_changes}
+    assert "kp-2.2" in drift
+    assert (drift["kp-2.2"].from_level, drift["kp-2.2"].to_level) == (
+        "in_progress",
+        "needs_review",
+    )
+
+
+def test_diff_levels_is_pure_and_handles_missing_sides():
+    from pathplan.diff import diff_levels
+
+    old = {"kp-2.1": "mastered", "kp-2.2": "in_progress", "kp-2.3": "unknown"}
+    new = {"kp-2.2": "needs_review", "kp-2.3": "unknown", "kp-2.4": "not_started"}
+
+    first = diff_levels(old, new)
+    second = diff_levels(old, new)
+
+    assert first == second
+    assert [(item.node_ref, item.from_level, item.to_level) for item in first] == [
+        ("kp-2.1", "mastered", None),
+        ("kp-2.2", "in_progress", "needs_review"),
+        ("kp-2.4", None, "not_started"),
+    ]
+
+
 def test_explicit_versions_are_respected(db):
     _seed()
     _two_versions()
