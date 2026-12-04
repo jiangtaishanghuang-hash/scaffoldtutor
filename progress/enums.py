@@ -17,7 +17,7 @@ class ProgressLevel(StrEnum):
     INSUFFICIENT = "insufficient"
 
 
-# 判定阈值：与 skills/path_rules.yaml 的 conflict.downgrade_mastered_when 对齐，
+# 判定阈值：与 curriculum/path_rules.yaml 的 conflict.downgrade_mastered_when 对齐，
 # 但写在代码里，避免改一处 yaml 就让摘要口径漂移。
 FAILED_DOWNGRADE_THRESHOLD = 2
 HINT_DOWNGRADE_THRESHOLD = 3

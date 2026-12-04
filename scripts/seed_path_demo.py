@@ -1,4 +1,4 @@
-"""P0 夹具：把 skills/path_rules.yaml 变成两个可复现的学生案例。
+"""P0 夹具：把 curriculum/path_rules.yaml 变成两个可复现的学生案例。
 
 为什么要这一步：个性化路径的每一张后续卡（前测、状态摘要、调整、教师决策）
 都需要"同一门课、起点不同的两个学生"这组固定输入。没有固定输入，
@@ -27,7 +27,7 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-RULES_PATH = ROOT / "skills" / "path_rules.yaml"
+RULES_PATH = ROOT / "curriculum" / "path_rules.yaml"
 DEFAULT_OUT = ROOT / ".pytmp" / "path_cases.json"
 
 MASTERED = "mastered"
@@ -254,7 +254,7 @@ def build_cases(rules: dict[str, Any]) -> dict[str, Any]:
         judge_case("case-b", "学生乙（基础已掌握）", CASE_B_ANSWERS, rules),
     ]
     return {
-        "source": "skills/path_rules.yaml",
+        "source": "curriculum/path_rules.yaml",
         "course": rules.get("course", {}),
         "cases": cases,
         "checks": {

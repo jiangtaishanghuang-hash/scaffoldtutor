@@ -11,7 +11,7 @@
   `STEP_COMPLETED`（完成）；提交物按 `submissions.node_ref` 另计。
 - 事件到知识点用 `payload.node_ref`，没有则用 `payload.order_no` 经 steps 映射；
   两者都没有的事件不进矩阵（不硬分配）。
-- 行 = 全班学生（含零记录），列 = 课程节点（`skills/path_rules.yaml`）∪ 窗口内出现过的节点。
+- 行 = 全班学生（含零记录），列 = 课程节点（`curriculum/path_rules.yaml`）∪ 窗口内出现过的节点。
 """
 
 from __future__ import annotations

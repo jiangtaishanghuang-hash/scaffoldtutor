@@ -62,7 +62,7 @@ OTHER_TEACHER = Principal(
     class_name=None,
 )
 
-# 与 skills/path_rules.yaml 的答案对齐：kp-2.1 → A/C，kp-2.2 → B/A，kp-2.3 → D。
+# 与 curriculum/path_rules.yaml 的答案对齐：kp-2.1 → A/C，kp-2.2 → B/A，kp-2.3 → D。
 ALL_CORRECT = {"Q1": "A", "Q2": "C", "Q3": "B", "Q4": "A", "Q5": "D"}
 
 

@@ -1,4 +1,4 @@
-"""读取 `skills/path_rules.yaml` 并做判定。
+"""读取 `curriculum/path_rules.yaml` 并做判定。
 
 为什么判定放在后端：同一份答案必须给出同一个结论，前端与摘要层都不能改判定结果，
 否则"为什么这条路径"就无法复算。规则文件只是数据，判定代码只有这一处。
@@ -17,7 +17,7 @@ from assessments.enums import AssessmentLevel
 from assessments.models import Judgement, QuestionResult
 
 ROOT = Path(__file__).resolve().parent.parent
-RULES_PATH = ROOT / "skills" / "path_rules.yaml"
+RULES_PATH = ROOT / "curriculum" / "path_rules.yaml"
 
 
 class RulesError(ValueError):
