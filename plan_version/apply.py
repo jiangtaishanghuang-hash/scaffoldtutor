@@ -72,6 +72,7 @@ def maybe_apply_pending(
         turn_id=turn_id,
         version=pending.version,
         plan_content=pending.plan_content,
+        allow_rebuild=True,
     )
     if materialized.reason is MaterializeReason.EMPTY_PLAN:
         return ApplyOutcome(

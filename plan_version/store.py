@@ -201,6 +201,33 @@ def count_steps(conn: sqlite3.Connection, turn_id: str) -> int:
     return 0 if row is None else int(row["n"])
 
 
+def count_steps_not_pending(conn: sqlite3.Connection, turn_id: str) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM steps "
+        "WHERE turn_id = ? AND status <> 'PENDING'",
+        (turn_id,),
+    ).fetchone()
+    return 0 if row is None else int(row["n"])
+
+
+def has_step_progress_event(conn: sqlite3.Connection, turn_id: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM events WHERE turn_id = ? "
+        "AND type IN ('STEP_STARTED', 'STEP_COMPLETED') LIMIT 1",
+        (turn_id,),
+    ).fetchone()
+    return row is not None
+
+
+def can_rebuild_steps(conn: sqlite3.Connection, turn_id: str) -> bool:
+    """F-A：只有“执行图已材料化但一步都没开始”的回合允许重建。"""
+    if count_steps(conn, turn_id) == 0:
+        return False
+    if count_steps_not_pending(conn, turn_id) > 0:
+        return False
+    return not has_step_progress_event(conn, turn_id)
+
+
 def insert_step(
     conn: sqlite3.Connection,
     *,

@@ -80,9 +80,15 @@ def materialize_plan(
     turn_id: str,
     version: int | None,
     plan_content: str,
+    allow_rebuild: bool = False,
 ) -> MaterializeOutcome:
-    """把计划版本的 JSON 内容材料化为 steps，并逐条写入 STEP_CREATED。"""
-    if store.count_steps(conn, turn_id) > 0:
+    """把计划版本的 JSON 内容材料化为 steps，并逐条写入 STEP_CREATED。
+
+    ``allow_rebuild`` 为 F-A 开放：仅当该回合所有步骤仍是 PENDING 且
+    从未出现 STEP_STARTED/STEP_COMPLETED 时，删掉旧 steps 按新版本重建；
+    任一步骤已开始则保持 ALREADY_MATERIALIZED，不打断学生进度。
+    """
+    if not allow_rebuild and store.count_steps(conn, turn_id) > 0:
         return _outcome(turn_id, version, MaterializeReason.ALREADY_MATERIALIZED)
 
     try:
@@ -103,6 +109,11 @@ def materialize_plan(
         ordered = _topological_node_ids(plan)
     except ValueError:
         return _outcome(turn_id, version, MaterializeReason.INVALID_PLAN)
+
+    if allow_rebuild and store.count_steps(conn, turn_id) > 0:
+        if not store.can_rebuild_steps(conn, turn_id):
+            return _outcome(turn_id, version, MaterializeReason.ALREADY_MATERIALIZED)
+        store.delete_steps(conn, turn_id)
 
     nodes = {node.node_id: node for node in plan.nodes}
     now = _utc_now()

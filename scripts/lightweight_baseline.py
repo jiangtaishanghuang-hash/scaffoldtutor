@@ -6,6 +6,10 @@
 
 用法：
     python scripts/lightweight_baseline.py --out logs/baseline --render docs/lightweight_baseline.md
+
+    # 真实模型基线（C6）：至少 20 条不同查询 + 前 10 条重放
+    python scripts/lightweight_baseline.py --real --real-samples 20 \
+        --out logs/baseline-real --render docs/lightweight_baseline_real_20.md
 """
 
 from __future__ import annotations
@@ -189,7 +193,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--real",
         action="store_true",
-        help="真实模型小样本（3 条 + 2 条重放 = 5 次请求 / 8 次模型调用）",
+        help="真实模型小样本（默认 3 条 + 2 条重放；C6 用 --real-samples 20）",
+    )
+    parser.add_argument(
+        "--real-samples",
+        type=int,
+        default=3,
+        help="真实模型的查询条数（默认 3；C6 验收至少 20）",
     )
     args = parser.parse_args(argv)
 
@@ -203,15 +213,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.real:
         import os
 
-        BATCH = REAL_QUERIES + REAL_QUERIES[:2]
+        sample_count = max(3, args.real_samples)
+        if sample_count <= len(REAL_QUERIES):
+            queries = REAL_QUERIES[:sample_count]
+        else:
+            queries = [
+                f"求第 {i} 题：y=x^2-{i}x+{i} 的最小值，只给结果"
+                for i in range(1, sample_count + 1)
+            ]
+        replay = queries[: min(10, len(queries))]
+        BATCH = queries + replay
         MODEL_ID = os.environ.get("PLAN_MODEL_ID", "unset")
         BASELINE_NOTE = (
-            "同批回放：3 条查询 + 前 2 条重放（共 5 次），"
-            "基线为「启用轻量化前」的直接模型调用"
+            f"同批回放：{len(queries)} 条查询 + 前 {len(replay)} 条重放"
+            f"（共 {len(BATCH)} 次），基线为「启用轻量化前」的直接模型调用"
         )
         ENVIRONMENT = (
-            f"真实模型 {MODEL_ID}：小样本单次运行，耗时为当时网络实况；"
-            "样本量小，只说明链路与量级，不做统计结论"
+            f"真实模型 {MODEL_ID}：{len(queries)} 条查询样本，"
+            "耗时为当时网络实况；样本量达到 C6 门槛时给出 p50/p95"
         )
         client = RealClient()
     else:

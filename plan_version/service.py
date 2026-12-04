@@ -7,6 +7,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from plan_version import content, store
+from plan_version.apply import maybe_apply_pending
 from plan_version.enums import ContentState, PlanVersionSource, PlanVersionStatus
 from plan_version.errors import PlanVersionError, PlanVersionErrorCode, TurnAbsentError
 from plan_version.models import PlanVersionRecord, PlanVersionView
@@ -153,6 +154,16 @@ def create_version(
                 created_by=actor,
                 created_at=_utc_now(),
             )
+            # F-A：回合还停在 READY、一步都没开始时，版本创建即生效并
+            # 重建执行图；已开始（RUNNING 或任一 step 非 PENDING）的回合
+            # 仍走“边界生效”，不打断学生。
+            if str(row["status"]) == "READY" and store.can_rebuild_steps(
+                conn, turn_id
+            ):
+                maybe_apply_pending(conn, turn_id)
+                refreshed = store.get_version(conn, turn_id, version)
+                if refreshed is not None:
+                    record = refreshed
     except sqlite3.IntegrityError as exc:
         raise PlanVersionError(PlanVersionErrorCode.PLAN_CHANGE_INVALID) from exc
     return _view(record)
@@ -209,6 +220,13 @@ def rollback(
                 created_at=_utc_now(),
                 rebased_from=target.version,
             )
+            if str(row["status"]) == "READY" and store.can_rebuild_steps(
+                conn, turn_id
+            ):
+                maybe_apply_pending(conn, turn_id)
+                refreshed = store.get_version(conn, turn_id, version)
+                if refreshed is not None:
+                    record = refreshed
     except sqlite3.IntegrityError as exc:
         raise PlanVersionError(PlanVersionErrorCode.PLAN_CHANGE_INVALID) from exc
     return _view(record)
