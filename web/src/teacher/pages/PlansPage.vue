@@ -32,6 +32,20 @@ const auth = useAuthStore()
 const turns = ref<TeacherTurn[]>([])
 const turnsLoading = ref(true)
 const selected = ref<TeacherTurn | null>(null)
+/** 时间轴点事件后在计划结构里高亮的知识点；没有 node_ref 的事件置空。 */
+const activeNodeRef = ref('')
+
+function onTimelineSelect(nodeRef: string | null): void {
+  if (nodeRef === null) {
+    activeNodeRef.value = ''
+    return
+  }
+  // 同一个节点连续点两次也要重新触发滚动：先清空再赋值
+  activeNodeRef.value = ''
+  void Promise.resolve().then(() => {
+    activeNodeRef.value = nodeRef
+  })
+}
 const versions = ref<PlanVersion[]>([])
 const currentPlan = ref<CurrentPlan | null>(null)
 const detailLoading = ref(false)
@@ -318,6 +332,7 @@ onMounted(() => {
             :dependencies="currentPlan.dependencies"
             :available="currentPlan.available"
             :content-state="currentPlan.contentState"
+            :active-ref="activeNodeRef"
           />
 
           <h3 class="plans__subtitle">版本差异</h3>
@@ -383,7 +398,7 @@ onMounted(() => {
           </ul>
 
           <h3 class="plans__subtitle">推演时间轴</h3>
-          <PlanTimeline v-if="selected" :turn-id="selected.turnId" />
+          <PlanTimeline v-if="selected" :turn-id="selected.turnId" @select-entry="onTimelineSelect" />
 
           <h3 class="plans__subtitle">卡点热力图</h3>
           <TurnHeatmap v-if="selected" :turn-id="selected.turnId" />

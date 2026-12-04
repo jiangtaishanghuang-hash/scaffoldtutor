@@ -13,6 +13,7 @@ import {
 import { buildLoginRedirect } from '@/auth/redirect'
 import { useAuthStore } from '@/stores/auth'
 import ClassReportPanel from '@/teacher/components/ClassReportPanel.vue'
+import ClassMatrixPanel from '@/teacher/components/ClassMatrixPanel.vue'
 
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -251,6 +252,7 @@ onMounted(() => {
           </div>
         </div>
         <ClassReportPanel :class-id="item.classId" />
+        <ClassMatrixPanel :class-id="item.classId" />
       </article>
     </div>
 

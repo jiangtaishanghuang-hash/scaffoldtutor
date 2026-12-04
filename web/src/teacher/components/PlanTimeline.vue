@@ -17,6 +17,15 @@ const props = defineProps<{
   pageSize?: number
 }>()
 
+const emit = defineEmits<{ (event: 'select-entry', nodeRef: string | null): void }>()
+
+const selectedSeq = ref<number | null>(null)
+
+function onEntryClick(entry: TimelineEntry): void {
+  selectedSeq.value = entry.seq
+  emit('select-entry', entry.nodeRef)
+}
+
 const DEFAULT_PAGE_SIZE = 20
 
 const header = ref<TimelineModel>(emptyTimelineModel())
@@ -161,8 +170,14 @@ watch(
           :key="item.seq"
           :class="[
             'plan-timeline__item',
-            { 'is-divergence': item.isDivergence }
+            {
+              'is-divergence': item.isDivergence,
+              'is-selected': item.seq === selectedSeq,
+              'is-linked': item.nodeRef !== null
+            }
           ]"
+          :title="item.nodeRef === null ? '' : `点击在计划结构中定位 ${item.nodeRef}`"
+          @click="onEntryClick(item)"
         >
           <span class="plan-timeline__seq">#{{ item.seq }}</span>
           <span class="plan-timeline__type">{{ item.typeText }}</span>
@@ -283,6 +298,19 @@ watch(
   border-bottom: 1px dashed #e5e7eb;
   font-size: 13px;
   color: #374151;
+}
+
+.plan-timeline__item.is-linked {
+  cursor: pointer;
+}
+
+.plan-timeline__item.is-linked:hover {
+  background: #f8fafc;
+}
+
+.plan-timeline__item.is-selected {
+  background: #eff6ff;
+  box-shadow: inset 3px 0 0 #2563eb;
 }
 
 .plan-timeline__item.is-divergence {

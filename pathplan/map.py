@@ -23,6 +23,7 @@ class KnowledgeNode:
     level: str
     prerequisites: tuple[str, ...] = field(default_factory=tuple)
     depth: int = 0
+    last_event_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,11 @@ def build_map(summary: ProgressSummary, rules: PathRules) -> KnowledgeMap:
     prerequisites = {node.ref: tuple(node.prerequisites) for node in rules.nodes}
 
     levels = {item.node_ref: str(item.level) for item in summary.nodes}
+    seen_at = {
+        item.node_ref: item.updated_at
+        for item in summary.nodes
+        if item.updated_at is not None
+    }
 
     refs: list[str] = []
     for item in summary.nodes:
@@ -88,6 +94,7 @@ def build_map(summary: ProgressSummary, rules: PathRules) -> KnowledgeMap:
                 level=levels.get(ref, "insufficient"),
                 prerequisites=parents,
                 depth=depth_of(ref, frozenset()),
+                last_event_at=seen_at.get(ref),
             )
         )
 

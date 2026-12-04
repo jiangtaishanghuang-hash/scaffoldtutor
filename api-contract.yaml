@@ -1333,6 +1333,43 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/classes/{class_id}/matrix:
+    get:
+      operationId: getClassMatrix
+      tags: [reports]
+      summary: 学生 × 知识点矩阵（谁卡在哪个知识点）
+      description: >
+        与周报分开：周报答"这周班级发生了什么"，矩阵答"谁卡在哪个知识点"，
+        两张表放一起会变成表格墙。行含全班学生（零记录也出现），列含课程节点与
+        窗口内出现过的节点；单元格只数提示、未通过、完成与提交物。只读，不落表。
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 7
+      responses:
+        '200':
+          description: 矩阵：列是知识点，行是学生
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassMatrixResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/evaluations/{evaluation_id}/confirm:
     post:
       operationId: confirmEvaluation
@@ -3557,6 +3594,9 @@ components:
         depth:
           type: integer
           minimum: 0
+        last_event_at:
+          type: [string, 'null']
+          description: 该节点最近一条证据事件时间（ISO 8601），无记录为 null
 
     KnowledgeMapEdgeView:
       type: object
@@ -3791,6 +3831,70 @@ components:
         submissions:
           type: integer
           minimum: 0
+
+    MatrixNodeView:
+      type: object
+      required: [node_ref, title]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: string
+
+    MatrixCellView:
+      type: object
+      required: [node_ref, hints, failed, completed, submissions]
+      properties:
+        node_ref:
+          type: string
+        hints:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        submissions:
+          type: integer
+          minimum: 0
+
+    MatrixStudentView:
+      type: object
+      required: [student_id, display_name]
+      properties:
+        student_id:
+          type: string
+        display_name:
+          type: string
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatrixCellView'
+
+    ClassMatrixResponse:
+      type: object
+      required: [class_id, days, start_date, end_date]
+      properties:
+        class_id:
+          type: string
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        start_date:
+          type: string
+        end_date:
+          type: string
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatrixNodeView'
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatrixStudentView'
 
     SubmissionCreateRequest:
       type: object

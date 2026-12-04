@@ -137,6 +137,23 @@ function prerequisiteText(node: PlacedNode): string {
   return `先修：${node.prerequisites.join('、')}`
 }
 
+/** 最近一条证据的时间；没有记录就明说"还没有证据"，不显示"—"含糊过去。 */
+function lastEventText(node: PlacedNode): string {
+  if (node.lastEventAt === null) {
+    return '还没有该节点的证据事件'
+  }
+  const parsed = new Date(node.lastEventAt)
+  if (Number.isNaN(parsed.getTime())) {
+    return node.lastEventAt
+  }
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  const month = pad(parsed.getMonth() + 1)
+  const day = pad(parsed.getDate())
+  const hour = pad(parsed.getHours())
+  const minute = pad(parsed.getMinutes())
+  return `${month}-${day} ${hour}:${minute}`
+}
+
 onMounted(() => {
   void load()
 })
@@ -224,6 +241,9 @@ watch(
         <p class="knowledge-map__detail-line">
           依据：{{ map.courseTitle }} 的第 {{ selected.depth + 1 }} 层；状态来自状态摘要，
           不是地图单独判定。
+        </p>
+        <p class="knowledge-map__detail-line">
+          最近证据：{{ lastEventText(selected) }}
         </p>
       </div>
     </template>

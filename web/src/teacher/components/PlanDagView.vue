@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { PlanDependencyView, PlanNodeView } from '@/api/planVersions'
 import {
   buildPlanDag,
@@ -13,7 +13,27 @@ const props = defineProps<{
   available: boolean
   contentState: string
   executionOrder?: ReadonlyArray<string>
+  /** 由时间轴联动传入：命中该知识点时高亮并滚到可见。 */
+  activeRef?: string
 }>()
+
+const cardRefs = new Map<string, HTMLElement>()
+
+function setCardRef(nodeRef: string, element: unknown): void {
+  if (element instanceof HTMLElement) {
+    cardRefs.set(nodeRef, element)
+  }
+}
+
+watch(
+  () => props.activeRef,
+  (nodeRef) => {
+    if (nodeRef === undefined || nodeRef === '') {
+      return
+    }
+    cardRefs.get(nodeRef)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+)
 
 const TITLE_MAX_CHARS = 200
 
@@ -81,7 +101,13 @@ function truncateTitle(value: string): string {
       >
         <h4 class="dag__layer-title">第 {{ group.layerIndex }} 层</h4>
         <ul class="dag__cards">
-          <li v-for="card in group.cards" :key="card.nodeId" class="dag__card">
+          <li
+            v-for="card in group.cards"
+            :key="card.nodeId"
+            :ref="(element) => setCardRef(card.nodeRef, element)"
+            class="dag__card"
+            :class="{ 'dag__card--active': props.activeRef === card.nodeRef }"
+          >
             <span class="dag__badge">#{{ card.topoIndex }}</span>
             <div class="dag__card-body">
               <span class="dag__ref" :title="displayText(card.nodeRef)">
@@ -183,6 +209,12 @@ function truncateTitle(value: string): string {
   border: 1px solid #ebedf0;
   border-radius: 6px;
   background: #fafbfc;
+}
+
+.dag__card--active {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 .dag__badge {
   flex: none;

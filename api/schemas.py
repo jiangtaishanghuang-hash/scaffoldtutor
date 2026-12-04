@@ -805,6 +805,7 @@ class KnowledgeMapNodeView(BaseModel):
     level: str
     prerequisites: list[str] = Field(default_factory=list)
     depth: int = Field(ge=0)
+    last_event_at: str | None = None
 
 
 class KnowledgeMapEdgeView(BaseModel):
@@ -904,3 +905,39 @@ class ClassReportResponse(BaseModel):
     previous_failed: int = Field(default=0, ge=0)
     previous_submissions: int = Field(default=0, ge=0)
     nodes: list[NodeReportView] = Field(default_factory=list)
+
+
+class MatrixNodeView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str
+    title: str
+
+
+class MatrixCellView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str
+    hints: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    submissions: int = Field(ge=0)
+
+
+class MatrixStudentView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str
+    display_name: str
+    cells: list[MatrixCellView] = Field(default_factory=list)
+
+
+class ClassMatrixResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str
+    days: int = Field(ge=1, le=30)
+    start_date: str
+    end_date: str
+    nodes: list[MatrixNodeView] = Field(default_factory=list)
+    students: list[MatrixStudentView] = Field(default_factory=list)

@@ -15,6 +15,7 @@ export interface MapNodeDto {
   level: MapLevel
   prerequisites: string[]
   depth: number
+  last_event_at: string | null
 }
 
 export interface MapEdgeDto {
@@ -36,6 +37,7 @@ export interface MapNode {
   level: MapLevel
   prerequisites: string[]
   depth: number
+  lastEventAt: string | null
 }
 
 export interface KnowledgeMap {
@@ -63,7 +65,8 @@ export function toKnowledgeMap(dto: KnowledgeMapDto): KnowledgeMap {
       title: node.title,
       level: node.level,
       prerequisites: node.prerequisites ?? [],
-      depth: node.depth
+      depth: node.depth,
+      lastEventAt: node.last_event_at ?? null
     })),
     edges: dto.edges.map((edge) => ({ from: edge.from_node, to: edge.to_node })),
     total: dto.total

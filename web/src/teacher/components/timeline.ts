@@ -43,6 +43,8 @@ export interface TimelineEntry {
   isDivergence: boolean
   /** false 表示"事件存在、但此刻状态不可知"（分歧点之后）。 */
   isKnown: boolean
+  /** 事件自带的知识点引用（HINT_SHOWN / STEP_FAILED 等），没有则为 null。 */
+  nodeRef: string | null
 }
 
 export interface TimelineModel {
@@ -144,8 +146,14 @@ function toEntry(entry: ReplayEntryInput): TimelineEntry {
     toStateText: entry.to_state === null ? null : stateLabel(entry.to_state),
     isTransition: entry.is_transition,
     isDivergence: entry.is_divergence,
-    isKnown: !(entry.from_state === null && entry.to_state === null)
+    isKnown: !(entry.from_state === null && entry.to_state === null),
+    nodeRef: readNodeRef(entry.payload)
   }
+}
+
+function readNodeRef(payload: Record<string, unknown>): string | null {
+  const value = payload.node_ref
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 }
 
 export function toTimelineModel(report: ReplayReportInput | null): TimelineModel {

@@ -52,6 +52,7 @@ def get_knowledge_map(
             level=node.level,
             prerequisites=list(node.prerequisites),
             depth=node.depth,
+            last_event_at=node.last_event_at,
         )
         for node in knowledge_map.nodes
     ]

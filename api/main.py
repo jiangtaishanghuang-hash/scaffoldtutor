@@ -14,6 +14,7 @@ from api.routes import (
     assessments,
     auth,
     class_report,
+    class_matrix,
     classes,
     evaluations,
     health,
@@ -118,4 +119,5 @@ app.include_router(path_adjustments.router)
 app.include_router(path_adjustments.decisions_router)
 app.include_router(knowledge_map.router)
 app.include_router(class_report.router)
+app.include_router(class_matrix.router)
 register_exception_handlers(app)
