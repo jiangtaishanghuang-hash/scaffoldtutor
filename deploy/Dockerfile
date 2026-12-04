@@ -14,13 +14,20 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 只带运行期需要的目录（测试、web、文档不进镜像）
 COPY api ./api
 COPY agents ./agents
+COPY assessments ./assessments
 COPY context ./context
 COPY core ./core
+COPY evaluations ./evaluations
+COPY gate ./gate
 COPY infra ./infra
 COPY lightweight ./lightweight
 COPY plan ./plan
+COPY pathplan ./pathplan
 COPY plan_version ./plan_version
+COPY progress ./progress
+COPY reports ./reports
 COPY scheduler ./scheduler
+COPY submissions ./submissions
 COPY models.py ./models.py
 COPY workflows ./workflows
 COPY skills ./skills
