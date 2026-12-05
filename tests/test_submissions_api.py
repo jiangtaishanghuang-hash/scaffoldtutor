@@ -18,6 +18,8 @@ from api.errors import ApiError
 from api.routes.submissions import create_submission, list_submissions
 from api.schemas import SubmissionCreateRequest
 from evaluations import evidence
+from submissions.errors import SubmissionError
+from submissions.service import list_for_student, record_submission
 
 CREATED_AT = "2026-01-01T00:00:00+00:00"
 TURN_ID = "turn-m2"
@@ -135,6 +137,49 @@ def test_submission_lands_and_keeps_turn_status(db):
     assert payload["submission_id"] == row.submission_id
     assert payload["char_count"] == row.char_count
     assert "content" not in payload  # 正文只留在 submissions 表
+
+
+def test_revision_chain_is_linear_and_keeps_original_submission(db):
+    _seed_turn()
+    conn = api_db.get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        first = record_submission(
+            conn,
+            turn_id=TURN_ID,
+            student_id=STUDENT.user_id,
+            content="第一次推导",
+        )
+        second = record_submission(
+            conn,
+            turn_id=TURN_ID,
+            student_id=STUDENT.user_id,
+            content="根据反馈修订后的推导",
+            supersedes_id=first.submission_id,
+        )
+        conn.commit()
+
+        history = list_for_student(
+            conn, turn_id=TURN_ID, student_id=STUDENT.user_id
+        )
+        by_id = {item.submission_id: item for item in history}
+        assert by_id[first.submission_id].content == "第一次推导"
+        assert by_id[first.submission_id].supersedes_id is None
+        assert by_id[first.submission_id].revision_no == 1
+        assert by_id[second.submission_id].supersedes_id == first.submission_id
+        assert by_id[second.submission_id].revision_no == 2
+
+        with pytest.raises(SubmissionError) as branch:
+            record_submission(
+                conn,
+                turn_id=TURN_ID,
+                student_id=STUDENT.user_id,
+                content="不允许从旧版本分叉",
+                supersedes_id=first.submission_id,
+            )
+        assert branch.value.status_code == 409
+    finally:
+        conn.close()
 
 
 def test_submission_is_first_in_evidence_catalog(db):

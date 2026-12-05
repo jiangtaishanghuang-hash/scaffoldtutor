@@ -60,6 +60,7 @@ def record_submission(
     student_id: str,
     content: str,
     node_ref: str | None = None,
+    supersedes_id: str | None = None,
 ) -> SubmissionRow:
     """落一条提交物 + 一个 `WORK_SUBMITTED` 事件（同事务，由调用方提交）。"""
     text = content
@@ -81,6 +82,27 @@ def record_submission(
             f"turn is {status}; submit after the plan is ready",
         )
 
+    if supersedes_id is not None:
+        parent = conn.execute(
+            "SELECT submission_id FROM submissions "
+            "WHERE submission_id = ? AND turn_id = ? AND student_id = ?",
+            (supersedes_id, turn_id, student_id),
+        ).fetchone()
+        if parent is None:
+            raise SubmissionError(
+                SubmissionErrorCode.TURN_NOT_FOUND,
+                "revision parent not found in this turn",
+            )
+        child = conn.execute(
+            "SELECT 1 FROM submissions WHERE supersedes_id = ? LIMIT 1",
+            (supersedes_id,),
+        ).fetchone()
+        if child is not None:
+            raise SubmissionError(
+                SubmissionErrorCode.TURN_NOT_READY,
+                "revision parent is not the latest submission",
+            )
+
     created_at = _utc_now()
     submission_id = f"sub-{uuid.uuid4().hex}"
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -93,6 +115,7 @@ def record_submission(
         content=text,
         content_sha256=digest,
         created_at=created_at,
+        supersedes_id=supersedes_id,
     )
     append_event_in_txn(
         conn,

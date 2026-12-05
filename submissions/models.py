@@ -15,3 +15,5 @@ class SubmissionRow:
     content_sha256: str
     char_count: int
     created_at: str
+    supersedes_id: str | None = None
+    revision_no: int = 1
