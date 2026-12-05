@@ -160,7 +160,11 @@ def test_proposal_actions_follow_summary(db):
     assert view.state == "proposed"
     assert view.version == 1
     actions = {item.node_ref: item.action for item in view.actions}
-    assert actions == {"kp-2.1": "skip", "kp-2.2": "continue", "kp-2.3": "normal"}
+    assert actions == {
+        "kp-2.1": "checkpoint",
+        "kp-2.2": "continue",
+        "kp-2.3": "normal",
+    }
 
 
 def test_review_and_assess_actions(db):
@@ -443,5 +447,17 @@ def test_path_proposal_pins_latest_node_submission_and_never_invents_one(db):
         assert action_second.reason == action_first.reason
         unrelated = next(item for item in first.actions if item.node_ref == "kp-2.1")
         assert "submission pin" not in unrelated.reason
+    finally:
+        conn.close()
+
+
+def test_mastered_node_with_ready_prerequisites_proposes_checkpoint(db):
+    _seed(steps=(("kp-2.1", "DONE"),), turn_status="READY")
+    conn = api_db.get_connection()
+    try:
+        proposed = path_service.propose(conn, turn_id=TURN_ID, teacher_id=TEACHER.user_id)
+        mastered = next(item for item in proposed.actions if item.node_ref == "kp-2.1")
+        assert mastered.action == "checkpoint"
+        assert "skip" not in mastered.reason
     finally:
         conn.close()

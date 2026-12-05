@@ -1,8 +1,7 @@
 """从状态摘要推出建议动作：纯函数，无 I/O。
 
 判定规则（顺序即优先级）：
-- mastered 且所有先修都 mastered → skip（"可跳过 kp-2.1" 这种话要有先修兜底，
-  否则跳过一个还没打底的知识点，后面的节点会跟着塌）
+- mastered 且所有先修都 mastered → checkpoint（保留主线，做一次掌握检查）
 - mastered 但先修没到位 → normal（先补先修，不跳）
 - needs_review → review
 - in_progress → continue
@@ -36,7 +35,7 @@ def _prerequisites_ready(
 def _action_for(level: str, *, prerequisites_ready: bool) -> tuple[PathAction, str]:
     if level == ProgressLevel.MASTERED.value:
         if prerequisites_ready:
-            return PathAction.SKIP, "已掌握，且先修都已完成，可以跳过"
+            return PathAction.CHECKPOINT, "已掌握且先修都已完成，设置检查点后继续主线"
         return PathAction.NORMAL, "已掌握，但先修还没到位，按顺序学"
     if level == ProgressLevel.NEEDS_REVIEW.value:
         return PathAction.REVIEW, "有失败或提示过多的证据，先复习"

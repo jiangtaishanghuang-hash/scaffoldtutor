@@ -11,6 +11,7 @@ class PathAction(StrEnum):
     CONTINUE = "continue"  # 正在学，继续
     NORMAL = "normal"  # 按计划正常学
     SKIP = "skip"  # 已掌握且先修条件满足，可跳过
+    CHECKPOINT = "checkpoint"  # 已掌握且先修完成，保留主线并做掌握检查
 
 
 class PathAdjustmentState(StrEnum):
