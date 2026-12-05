@@ -183,6 +183,7 @@ _LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("ai_score", "INTEGER"),
         ),
     ),
+    ("submissions", (("supersedes_id", "TEXT REFERENCES submissions(submission_id)"),)),
     ("path_adjustments", (("preference_snapshot", "TEXT NOT NULL DEFAULT '{}'"),)),
 )
 

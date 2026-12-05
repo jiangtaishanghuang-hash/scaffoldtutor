@@ -268,7 +268,8 @@ CREATE TABLE IF NOT EXISTS submissions (
   content        TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 4000),
   content_sha256 TEXT NOT NULL CHECK (length(content_sha256) = 64),
   char_count     INTEGER NOT NULL CHECK (char_count BETWEEN 1 AND 4000),
-  created_at     TEXT NOT NULL
+  created_at     TEXT NOT NULL,
+  supersedes_id  TEXT REFERENCES submissions(submission_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_submissions_turn_created

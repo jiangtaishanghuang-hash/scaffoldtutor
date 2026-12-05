@@ -168,6 +168,24 @@ def test_existing_path_adjustments_get_empty_preference_snapshot(
     finally:
         conn.close()
 
+    assert api_db.init_db() is True
+    assert api_db.init_db() is True
+
+    conn = api_db.get_connection()
+    try:
+        columns = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(path_adjustments)").fetchall()
+        }
+        assert "preference_snapshot" in columns
+        default = conn.execute(
+            "SELECT dflt_value FROM pragma_table_info('path_adjustments') "
+            "WHERE name = 'preference_snapshot'"
+        ).fetchone()
+        assert default["dflt_value"] == "'{}'"
+    finally:
+        conn.close()
+
 
 def test_existing_evaluations_get_empty_evidence_pins_idempotently(
     tmp_path: Path, monkeypatch
@@ -225,20 +243,42 @@ def test_existing_evaluations_get_empty_evidence_pins_idempotently(
     finally:
         conn.close()
 
+
+def test_existing_submissions_get_nullable_supersedes_id_idempotently(
+    tmp_path: Path, monkeypatch
+) -> None:
+    db_path = tmp_path / "submissions_legacy.db"
+    monkeypatch.setenv("DB_PATH", str(db_path))
+    assert api_db.init_db() is True
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("DROP TABLE submissions")
+        conn.execute(
+            "CREATE TABLE submissions ("
+            "submission_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, "
+            "student_id TEXT NOT NULL, node_ref TEXT, content TEXT NOT NULL, "
+            "content_sha256 TEXT NOT NULL, char_count INTEGER NOT NULL, "
+            "created_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO submissions (submission_id, turn_id, student_id, "
+            "content, content_sha256, char_count, created_at) "
+            "VALUES ('sub-old', 'turn-old', 'student-old', '原提交', "
+            "'hash', 3, '2026-01-01')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
     assert api_db.init_db() is True
     assert api_db.init_db() is True
 
     conn = api_db.get_connection()
     try:
-        columns = {
-            str(row["name"])
-            for row in conn.execute("PRAGMA table_info(path_adjustments)").fetchall()
-        }
-        assert "preference_snapshot" in columns
-        default = conn.execute(
-            "SELECT dflt_value FROM pragma_table_info('path_adjustments') "
-            "WHERE name = 'preference_snapshot'"
+        row = conn.execute(
+            "SELECT supersedes_id FROM submissions WHERE submission_id = 'sub-old'"
         ).fetchone()
-        assert default["dflt_value"] == "'{}'"
+        assert row["supersedes_id"] is None
     finally:
         conn.close()
