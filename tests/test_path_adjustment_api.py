@@ -355,6 +355,45 @@ def test_approved_review_path_rebuilds_unstarted_ready_execution_graph(db):
     assert {row["status"] for row in steps_after} == {"PENDING"}
 
 
+def test_approved_path_does_not_rebuild_started_running_execution_graph(db):
+    _seed()
+    proposed = propose_adjustment(TURN_ID, principal=TEACHER)
+    conn = api_db.get_connection()
+    try:
+        before = [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT step_id, node_ref, status, order_no FROM steps "
+                "WHERE turn_id = ? ORDER BY order_no",
+                (TURN_ID,),
+            ).fetchall()
+        ]
+        conn.execute("BEGIN IMMEDIATE")
+        path_service.decide(
+            conn,
+            adjustment_id=proposed.adjustment_id,
+            teacher_id=TEACHER.user_id,
+            approve=True,
+        )
+        conn.commit()
+        after = [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT step_id, node_ref, status, order_no FROM steps "
+                "WHERE turn_id = ? ORDER BY order_no",
+                (TURN_ID,),
+            ).fetchall()
+        ]
+        status = conn.execute(
+            "SELECT status FROM turns WHERE turn_id = ?", (TURN_ID,)
+        ).fetchone()["status"]
+    finally:
+        conn.close()
+
+    assert after == before
+    assert status == "RUNNING"
+
+
 def test_approve_maps_plan_version_conflict_to_path_error(db, monkeypatch):
     _seed()
     conn = api_db.get_connection()
