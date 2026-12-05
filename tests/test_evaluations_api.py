@@ -21,6 +21,8 @@ from api.schemas import (
     EvaluationRejectRequest,
 )
 from evaluations import breaker as breaker_module
+from evaluations import evidence as evidence_module
+from evaluations import store as evaluation_store
 from submissions.service import record_submission
 
 CREATED_AT = "2026-01-01T00:00:00+00:00"
@@ -173,6 +175,20 @@ def test_draft_pins_evidence_identity_before_catalog_shifts(db):
             (response.evaluation.evaluation_id,),
         ).fetchone()
         assert json.loads(after["evidence_pins"]) == pins
+
+        stored = evaluation_store.get_evaluation(
+            conn, response.evaluation.evaluation_id
+        )
+        assert stored is not None
+        resolved, pin_missing = evidence_module.resolve_pins(
+            conn, "turn-1", stored.evidence_pins
+        )
+        assert pin_missing is False
+        assert resolved[0]["ref_id"] == "st-2"
+        assert resolved[0]["label"] == "n-2 · RUNNING"
+
+        _, legacy_pin_missing = evidence_module.resolve_pins(conn, "turn-1", [])
+        assert legacy_pin_missing is True
     finally:
         conn.close()
 

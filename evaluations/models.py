@@ -27,6 +27,7 @@ class EvaluationRow:
     evidence_hit_rate: float | None = None
     # B4 批改差异率：AI 起草时的分数快照（终审不覆盖），降级草稿为 None。
     ai_score: int | None = None
+    evidence_pins: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

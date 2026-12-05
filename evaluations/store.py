@@ -8,7 +8,7 @@ from evaluations.models import EvaluationRow
 
 _COLUMNS = (
     "evaluation_id, turn_id, state, source, score, comment, feedback, "
-    "evidence_refs, invalidated_reason, created_by, created_at, updated_at, "
+    "evidence_refs, evidence_pins, invalidated_reason, created_by, created_at, updated_at, "
     "confirmed_by, confirmed_at, degraded, degrade_reason, evidence_hit_rate, "
     "ai_score"
 )
@@ -21,6 +21,20 @@ def _to_row(row: sqlite3.Row) -> EvaluationRow:
     except ValueError:
         parsed = []
     refs = [str(item) for item in parsed] if isinstance(parsed, list) else []
+    raw_pins = row["evidence_pins"]
+    try:
+        parsed_pins = json.loads(str(raw_pins)) if raw_pins else []
+    except ValueError:
+        parsed_pins = []
+    pins = (
+        [
+            {str(key): str(value) for key, value in item.items()}
+            for item in parsed_pins
+            if isinstance(item, dict)
+        ]
+        if isinstance(parsed_pins, list)
+        else []
+    )
     return EvaluationRow(
         evaluation_id=str(row["evaluation_id"]),
         turn_id=str(row["turn_id"]),
@@ -30,6 +44,7 @@ def _to_row(row: sqlite3.Row) -> EvaluationRow:
         comment=None if row["comment"] is None else str(row["comment"]),
         feedback=None if row["feedback"] is None else str(row["feedback"]),
         evidence_refs=refs,
+        evidence_pins=pins,
         invalidated_reason=None
         if row["invalidated_reason"] is None
         else str(row["invalidated_reason"]),
@@ -125,7 +140,7 @@ def get_for_teacher(
     """只在"该回合属于本教师班级"时返回，越权一律当作不存在。"""
     row = conn.execute(
         "SELECT e.evaluation_id, e.turn_id, e.state, e.source, e.score, "
-        "e.comment, e.feedback, e.evidence_refs, e.invalidated_reason, "
+        "e.comment, e.feedback, e.evidence_refs, e.evidence_pins, e.invalidated_reason, "
         "e.created_by, e.created_at, e.updated_at, e.confirmed_by, "
         "e.confirmed_at, e.degraded, e.degrade_reason, e.evidence_hit_rate, "
         "e.ai_score "
@@ -157,7 +172,7 @@ def list_for_teacher(
     params.append(limit)
     rows = conn.execute(
         "SELECT e.evaluation_id, e.turn_id, e.state, e.source, e.score, "
-        "e.comment, e.feedback, e.evidence_refs, e.invalidated_reason, "
+        "e.comment, e.feedback, e.evidence_refs, e.evidence_pins, e.invalidated_reason, "
         "e.created_by, e.created_at, e.updated_at, e.confirmed_by, "
         "e.confirmed_at, e.degraded, e.degrade_reason, e.evidence_hit_rate, "
         "e.ai_score "
@@ -178,7 +193,7 @@ def get_visible_for_student(
     """学生可见性：只有 confirmed 且回属于自己的回合才返回。"""
     row = conn.execute(
         "SELECT e.evaluation_id, e.turn_id, e.state, e.source, e.score, "
-        "e.comment, e.feedback, e.evidence_refs, e.invalidated_reason, "
+        "e.comment, e.feedback, e.evidence_refs, e.evidence_pins, e.invalidated_reason, "
         "e.created_by, e.created_at, e.updated_at, e.confirmed_by, "
         "e.confirmed_at, e.degraded, e.degrade_reason, e.evidence_hit_rate, "
         "e.ai_score "

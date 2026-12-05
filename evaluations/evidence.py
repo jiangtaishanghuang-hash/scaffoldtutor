@@ -94,3 +94,52 @@ def invalid_refs(catalog: list[EvidenceRef], proposed: list[str]) -> list[str]:
         if code not in known and code not in seen:
             seen.append(code)
     return seen
+
+
+def resolve_pins(
+    conn: sqlite3.Connection,
+    turn_id: str,
+    pins: list[dict[str, str]],
+) -> tuple[list[dict[str, object]], bool]:
+    """Resolve immutable evidence identities; never reinterpret legacy E codes."""
+    if not pins:
+        return [], True
+
+    resolved: list[dict[str, object]] = []
+    for pin in pins:
+        item: dict[str, object] = dict(pin)
+        kind = pin.get("kind")
+        ref_id = pin.get("ref_id")
+        if kind == "submission" and ref_id:
+            row = conn.execute(
+                "SELECT content, node_ref, char_count, created_at "
+                "FROM submissions WHERE submission_id = ? AND turn_id = ?",
+                (ref_id, turn_id),
+            ).fetchone()
+            if row is not None:
+                item.update(
+                    content=str(row["content"]),
+                    node_ref=None if row["node_ref"] is None else str(row["node_ref"]),
+                    char_count=int(row["char_count"]),
+                    occurred_at=str(row["created_at"]),
+                )
+            else:
+                item["pin_missing"] = True
+        elif kind == "event" and ref_id:
+            row = conn.execute(
+                "SELECT type, seq, created_at FROM events "
+                "WHERE event_id = ? AND turn_id = ?",
+                (ref_id, turn_id),
+            ).fetchone()
+            if row is not None:
+                item.update(
+                    event_type=str(row["type"]),
+                    event_seq=int(row["seq"]),
+                    occurred_at=str(row["created_at"]),
+                )
+            else:
+                item["pin_missing"] = True
+        # Steps deliberately use the stored display snapshot; their rows can be
+        # replaced during a safe plan rebuild.
+        resolved.append(item)
+    return resolved, False
