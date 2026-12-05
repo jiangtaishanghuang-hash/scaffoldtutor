@@ -407,3 +407,41 @@ def test_path_proposal_freezes_student_preference_snapshot(db):
         assert stored.preference_snapshot == proposed.preference_snapshot
     finally:
         conn.close()
+
+
+def test_path_proposal_pins_latest_node_submission_and_never_invents_one(db):
+    _seed()
+    conn = api_db.get_connection()
+    try:
+        without_submission = path_service.propose(
+            conn, turn_id=TURN_ID, teacher_id=TEACHER.user_id
+        )
+        assert all("submission pin" not in item.reason for item in without_submission.actions)
+
+        with conn:
+            conn.execute(
+                "INSERT INTO submissions "
+                "(submission_id, turn_id, student_id, node_ref, content, "
+                "content_sha256, char_count, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "sub-path-pin",
+                    TURN_ID,
+                    "stu-001",
+                    "kp-2.2",
+                    "student work",
+                    "a" * 64,
+                    12,
+                    CREATED_AT,
+                ),
+            )
+        first = path_service.propose(conn, turn_id=TURN_ID, teacher_id=TEACHER.user_id)
+        second = path_service.propose(conn, turn_id=TURN_ID, teacher_id=TEACHER.user_id)
+        action_first = next(item for item in first.actions if item.node_ref == "kp-2.2")
+        action_second = next(item for item in second.actions if item.node_ref == "kp-2.2")
+        assert action_first.reason.endswith("submission pin sub-path-pin")
+        assert action_second.reason == action_first.reason
+        unrelated = next(item for item in first.actions if item.node_ref == "kp-2.1")
+        assert "submission pin" not in unrelated.reason
+    finally:
+        conn.close()

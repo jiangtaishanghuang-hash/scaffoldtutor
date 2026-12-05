@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from assessments import rules as rules_module
@@ -10,7 +11,7 @@ from pathplan import diff, planner, store
 from pathplan.apply import build_personalized_plan
 from pathplan.enums import PathAdjustmentState, PathErrorCode
 from pathplan.errors import PathError
-from pathplan.models import PathAdjustmentRow
+from pathplan.models import PathActionItem, PathAdjustmentRow
 from progress import service as progress_service
 from plan_version.errors import PlanVersionError
 from scheduler.enums import TurnEvent
@@ -70,7 +71,9 @@ def propose(conn: sqlite3.Connection, *, turn_id: str, teacher_id: str) -> PathA
     try:
         turn = _class_turn(conn, turn_id, teacher_id)
         summary = progress_service.summarize(conn, turn_id)
-        actions = planner.decide_actions(summary)
+        actions = _attach_submission_pins(
+            conn, turn_id, planner.decide_actions(summary)
+        )
         if not actions:
             raise PathError(PathErrorCode.EMPTY_PATH, "no nodes to adjust")
         snapshot = {node.node_ref: node.level.value for node in summary.nodes}
@@ -94,6 +97,33 @@ def propose(conn: sqlite3.Connection, *, turn_id: str, teacher_id: str) -> PathA
         raise
     except sqlite3.Error as exc:
         raise PathError(PathErrorCode.STORAGE_UNAVAILABLE, "path adjustment unavailable") from exc
+
+
+def _attach_submission_pins(
+    conn: sqlite3.Connection,
+    turn_id: str,
+    actions: tuple[PathActionItem, ...],
+) -> tuple[PathActionItem, ...]:
+    rows = conn.execute(
+        "SELECT submission_id, node_ref FROM submissions "
+        "WHERE turn_id = ? AND node_ref IS NOT NULL "
+        "ORDER BY created_at DESC, submission_id DESC",
+        (turn_id,),
+    ).fetchall()
+    latest_by_node: dict[str, str] = {}
+    for row in rows:
+        latest_by_node.setdefault(str(row["node_ref"]), str(row["submission_id"]))
+    return tuple(
+        replace(
+            action,
+            reason=(
+                f"{action.reason}; submission pin {latest_by_node[action.node_ref]}"
+                if action.node_ref in latest_by_node
+                else action.reason
+            ),
+        )
+        for action in actions
+    )
 
 
 def decide(
