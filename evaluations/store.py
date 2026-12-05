@@ -64,6 +64,7 @@ def insert_evaluation(
     comment: str | None,
     feedback: str | None,
     evidence_refs: list[str],
+    evidence_pins: list[dict[str, str]] | None = None,
     invalidated_reason: str | None,
     created_by: str,
     created_at: str,
@@ -77,10 +78,10 @@ def insert_evaluation(
     conn.execute(
         "INSERT INTO evaluations ("
         "evaluation_id, turn_id, state, source, score, comment, feedback, "
-        "evidence_refs, invalidated_reason, created_by, created_at, updated_at, "
+        "evidence_refs, evidence_pins, invalidated_reason, created_by, created_at, updated_at, "
         "confirmed_by, confirmed_at, degraded, degrade_reason, evidence_hit_rate, "
         "ai_score"
-        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             evaluation_id,
             turn_id,
@@ -90,6 +91,7 @@ def insert_evaluation(
             comment,
             feedback,
             json.dumps(evidence_refs, ensure_ascii=False),
+            json.dumps(evidence_pins or [], ensure_ascii=False),
             invalidated_reason,
             created_by,
             created_at,

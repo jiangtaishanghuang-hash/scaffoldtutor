@@ -13,6 +13,7 @@ from evaluations.enums import (
 )
 from evaluations.errors import EvaluationError
 from evaluations.models import BreakerRow, EvaluationDraftOutcome, EvaluationRow
+from evaluations.models import EvidenceRef
 from scheduler.enums import TurnEvent
 from scheduler.events import append_event_in_txn
 
@@ -22,6 +23,28 @@ INVALIDATED_REASON_TEACHER_REJECTED = "teacher_rejected"
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _evidence_pins(
+    catalog: list[EvidenceRef], refs: list[str]
+) -> list[dict[str, str]]:
+    """Freeze the identity and display snapshot behind the current E codes."""
+    by_code = {item.code: item for item in catalog}
+    pins: list[dict[str, str]] = []
+    for code in refs:
+        item = by_code.get(code)
+        if item is None:
+            continue
+        pins.append(
+            {
+                "code": item.code,
+                "kind": item.kind,
+                "ref_id": item.ref_id,
+                "label": item.label,
+                "occurred_at": item.occurred_at,
+            }
+        )
+    return pins
 
 
 def _scoped_turn(
@@ -83,6 +106,7 @@ def _degraded(
     reason: DegradeReason,
     breaker_row: BreakerRow | None,
     refs: list[str] | None,
+    evidence_pins: list[dict[str, str]] | None = None,
     invalid_refs: list[str] | None = None,
 ) -> EvaluationDraftOutcome:
     """落一条降级草稿：评分留空、原因必填、不碰熔断计数器。
@@ -104,6 +128,7 @@ def _degraded(
         comment=rule.comment,
         feedback=rule.feedback,
         evidence_refs=list(refs or []),
+        evidence_pins=evidence_pins,
         invalidated_reason=None,
         created_by=teacher_id,
         created_at=_utc_now(),
@@ -189,6 +214,7 @@ def generate_draft(
     now = _utc_now()
 
     if bad:
+        valid_pins = _evidence_pins(catalog, [code for code in refs if code not in bad])
         evaluation_id = str(uuid.uuid4())
         store.insert_evaluation(
             conn,
@@ -200,6 +226,7 @@ def generate_draft(
             comment=None,
             feedback=None,
             evidence_refs=refs,
+            evidence_pins=valid_pins,
             invalidated_reason=INVALIDATED_REASON_INVALID_REF,
             created_by=teacher_id,
             created_at=now,
@@ -227,6 +254,7 @@ def generate_draft(
             reason=DegradeReason.EVIDENCE_INVALID,
             breaker_row=tripped,
             refs=good_refs,
+            evidence_pins=valid_pins,
             invalid_refs=bad,
         )
 
@@ -244,6 +272,7 @@ def generate_draft(
         comment=comment or _default_comment(refs, done, total),
         feedback=feedback or _default_feedback(done, total, pending),
         evidence_refs=refs,
+        evidence_pins=_evidence_pins(catalog, refs),
         invalidated_reason=None,
         created_by=teacher_id,
         created_at=now,

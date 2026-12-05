@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from api import db as api_db
@@ -19,6 +21,7 @@ from api.schemas import (
     EvaluationRejectRequest,
 )
 from evaluations import breaker as breaker_module
+from submissions.service import record_submission
 
 CREATED_AT = "2026-01-01T00:00:00+00:00"
 
@@ -131,6 +134,47 @@ def test_draft_uses_evidence_catalog_and_confirm_makes_it_visible(db):
     assert visible.score == 90
     assert visible.ai_score == 33
     assert visible.comment == "结构清晰"
+
+
+def test_draft_pins_evidence_identity_before_catalog_shifts(db):
+    response = _draft(evidence_refs=["E2"])
+
+    conn = api_db.get_connection()
+    try:
+        before = conn.execute(
+            "SELECT evidence_refs, evidence_pins FROM evaluations "
+            "WHERE evaluation_id = ?",
+            (response.evaluation.evaluation_id,),
+        ).fetchone()
+        assert json.loads(before["evidence_refs"]) == ["E2"]
+        pins = json.loads(before["evidence_pins"])
+        assert pins == [
+            {
+                "code": "E2",
+                "kind": "step",
+                "ref_id": "st-2",
+                "label": "n-2 · RUNNING",
+                "occurred_at": CREATED_AT,
+            }
+        ]
+
+        conn.execute("BEGIN IMMEDIATE")
+        record_submission(
+            conn,
+            turn_id="turn-1",
+            student_id=STUDENT.user_id,
+            content="新增提交会让步骤的展示 E 编号后移",
+            node_ref="n-2",
+        )
+        conn.commit()
+
+        after = conn.execute(
+            "SELECT evidence_pins FROM evaluations WHERE evaluation_id = ?",
+            (response.evaluation.evaluation_id,),
+        ).fetchone()
+        assert json.loads(after["evidence_pins"]) == pins
+    finally:
+        conn.close()
 
 
 def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
