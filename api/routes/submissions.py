@@ -33,6 +33,8 @@ def _view(row: SubmissionRow) -> SubmissionView:
         char_count=row.char_count,
         content=row.content,
         created_at=row.created_at,
+        supersedes_id=row.supersedes_id,
+        revision_no=row.revision_no,
     )
 
 
@@ -55,6 +57,7 @@ def create_submission(
             student_id=principal.user_id,
             content=payload.content,
             node_ref=payload.node_ref,
+            supersedes_id=payload.supersedes_id,
         )
         conn.commit()
     except SubmissionError as exc:

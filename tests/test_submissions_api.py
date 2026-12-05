@@ -119,6 +119,8 @@ def test_submission_lands_and_keeps_turn_status(db):
     )
     assert row.char_count == len("我先配方，再找顶点")
     assert row.node_ref == "kp-2.1"
+    assert row.supersedes_id is None
+    assert row.revision_no == 1
 
     conn = api_db.get_connection()
     try:
@@ -139,6 +141,40 @@ def test_submission_lands_and_keeps_turn_status(db):
     assert "content" not in payload  # 正文只留在 submissions 表
 
 
+def test_submission_revision_api_links_and_numbers_revisions(db):
+    _seed_turn()
+    first = create_submission(
+        TURN_ID,
+        SubmissionCreateRequest(content="first revision"),
+        principal=STUDENT,
+    )
+    second = create_submission(
+        TURN_ID,
+        SubmissionCreateRequest(
+            content="second revision", supersedes_id=first.submission_id
+        ),
+        principal=STUDENT,
+    )
+    assert second.supersedes_id == first.submission_id
+    assert second.revision_no == 2
+    history = list_submissions(TURN_ID, principal=STUDENT)
+    assert [(item.revision_no, item.supersedes_id) for item in history.items] == [
+        (1, None),
+        (2, first.submission_id),
+    ]
+
+    with pytest.raises(ApiError) as branch:
+        create_submission(
+            TURN_ID,
+            SubmissionCreateRequest(
+                content="branch from old revision",
+                supersedes_id=first.submission_id,
+            ),
+            principal=STUDENT,
+        )
+    assert branch.value.status_code == 409
+
+
 def test_revision_chain_is_linear_and_keeps_original_submission(db):
     _seed_turn()
     conn = api_db.get_connection()
@@ -148,13 +184,13 @@ def test_revision_chain_is_linear_and_keeps_original_submission(db):
             conn,
             turn_id=TURN_ID,
             student_id=STUDENT.user_id,
-            content="第一次推导",
+            content="first draft",
         )
         second = record_submission(
             conn,
             turn_id=TURN_ID,
             student_id=STUDENT.user_id,
-            content="根据反馈修订后的推导",
+            content="revised draft",
             supersedes_id=first.submission_id,
         )
         conn.commit()
@@ -163,7 +199,7 @@ def test_revision_chain_is_linear_and_keeps_original_submission(db):
             conn, turn_id=TURN_ID, student_id=STUDENT.user_id
         )
         by_id = {item.submission_id: item for item in history}
-        assert by_id[first.submission_id].content == "第一次推导"
+        assert by_id[first.submission_id].content == "first draft"
         assert by_id[first.submission_id].supersedes_id is None
         assert by_id[first.submission_id].revision_no == 1
         assert by_id[second.submission_id].supersedes_id == first.submission_id
@@ -174,7 +210,7 @@ def test_revision_chain_is_linear_and_keeps_original_submission(db):
                 conn,
                 turn_id=TURN_ID,
                 student_id=STUDENT.user_id,
-                content="不允许从旧版本分叉",
+                content="branch from old revision",
                 supersedes_id=first.submission_id,
             )
         assert branch.value.status_code == 409

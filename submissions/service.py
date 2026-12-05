@@ -117,6 +117,11 @@ def record_submission(
         created_at=created_at,
         supersedes_id=supersedes_id,
     )
+    row = next(
+        item
+        for item in store.list_for_turn(conn, turn_id)
+        if item.submission_id == row.submission_id
+    )
     append_event_in_txn(
         conn,
         turn_id,

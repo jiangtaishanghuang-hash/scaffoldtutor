@@ -650,6 +650,7 @@ class SubmissionCreateRequest(BaseModel):
 
     content: str = Field(min_length=1, max_length=4000)
     node_ref: str | None = Field(default=None, max_length=64)
+    supersedes_id: str | None = Field(default=None, max_length=64)
 
     @field_validator("content")
     @classmethod
@@ -673,6 +674,8 @@ class SubmissionView(BaseModel):
     char_count: int
     content: str
     created_at: str
+    supersedes_id: str | None = None
+    revision_no: int = Field(default=1, ge=1)
 
 
 class SubmissionListResponse(BaseModel):

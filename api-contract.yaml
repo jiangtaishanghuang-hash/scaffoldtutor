@@ -4049,6 +4049,9 @@ components:
         node_ref:
           type: [string, 'null']
           maxLength: 64
+        supersedes_id:
+          type: [string, 'null']
+          maxLength: 64
 
     SubmissionView:
       type: object
@@ -4066,6 +4069,11 @@ components:
           type: string
         created_at:
           type: string
+        supersedes_id:
+          type: [string, 'null']
+        revision_no:
+          type: integer
+          minimum: 1
 
     SubmissionListResponse:
       type: object
