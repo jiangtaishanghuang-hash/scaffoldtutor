@@ -8,7 +8,10 @@ import {
   type Submission
 } from '@/api/submissions'
 
-const props = defineProps<{ turnId: string }>()
+const props = withDefaults(
+  defineProps<{ turnId: string; mode?: 'class' | 'after_class' }>(),
+  { mode: 'class' }
+)
 
 const content = ref('')
 const nodeRef = ref('')
@@ -155,10 +158,17 @@ onMounted(() => void load())
         <span class="submit__item-meta">{{ new Date(latest.createdAt).toLocaleString() }}</span>
       </div>
       <p class="submit__item-text">{{ latest.content }}</p>
-      <van-button size="small" plain @click="startRevision(latest)">根据反馈提交修订版</van-button>
+      <van-button
+        v-if="mode === 'after_class'"
+        size="small"
+        plain
+        @click="startRevision(latest)"
+      >
+        根据反馈提交修订版
+      </van-button>
     </section>
-    <details v-if="olderItems.length > 0" class="submit__history">
-      <summary>查看早期提交（{{ olderItems.length }} 版）</summary>
+    <details v-if="mode === 'after_class' && olderItems.length > 0" class="submit__history">
+      <summary>查看历史提交（{{ olderItems.length }} 条）</summary>
       <ul class="submit__list">
       <li v-for="item in olderItems" :key="item.submissionId" class="submit__item">
         <div class="submit__item-head">

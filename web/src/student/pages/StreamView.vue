@@ -14,6 +14,7 @@ import TrendPanel from '@/student/components/TrendPanel.vue'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
+const learningMode = ref<'class' | 'after_class'>('class')
 
 const chunks = ref<string[]>([])
 const loading = ref(true)
@@ -132,6 +133,27 @@ onBeforeUnmount(() => {
 <template>
   <section class="page">
     <div class="page__body">
+      <section class="page__mode-switch" aria-label="学习节奏">
+        <div class="page__mode-buttons">
+          <van-button
+            size="small"
+            :type="learningMode === 'class' ? 'primary' : 'default'"
+            @click="learningMode = 'class'"
+          >
+            课上学习
+          </van-button>
+          <van-button
+            size="small"
+            :type="learningMode === 'after_class' ? 'primary' : 'default'"
+            @click="learningMode = 'after_class'"
+          >
+            课后复习
+          </van-button>
+        </div>
+        <p class="page__mode-hint">
+          {{ learningMode === 'class' ? '按步骤学习并阶段性提交思路。' : '查看教师反馈，修订作业并回看提交历史。' }}
+        </p>
+      </section>
       <div v-if="loading" class="page__loading">
         <van-loading size="20px" vertical>正在生成</van-loading>
       </div>
@@ -143,21 +165,29 @@ onBeforeUnmount(() => {
       </p>
       <p v-if="errorMessage" class="page__error">{{ errorMessage }}</p>
 
-      <AssessmentCard v-if="turnId !== ''" :turn-id="turnId" />
+      <AssessmentCard v-if="turnId !== '' && learningMode === 'class'" :turn-id="turnId" />
 
-      <StepBoard ref="stepBoardRef" :turn-id="turnId" />
+      <StepBoard v-if="learningMode === 'class'" ref="stepBoardRef" :turn-id="turnId" />
 
-      <StudentConfirmedPath v-if="turnId !== ''" :turn-id="turnId" />
+      <StudentConfirmedPath v-if="turnId !== '' && learningMode === 'after_class'" :turn-id="turnId" />
 
-      <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" />
+      <SubmissionBox
+        v-if="turnId !== ''"
+        :turn-id="turnId"
+        :mode="learningMode"
+      />
 
-      <ProgressPanel v-if="turnId !== ''" :turn-id="turnId" />
+      <ProgressPanel v-if="turnId !== '' && learningMode === 'after_class'" :turn-id="turnId" />
 
-      <KnowledgeMap v-if="turnId !== ''" :turn-id="turnId" @select="onMapSelect" />
+      <KnowledgeMap
+        v-if="turnId !== '' && learningMode === 'after_class'"
+        :turn-id="turnId"
+        @select="onMapSelect"
+      />
 
-      <TrendPanel v-if="turnId !== ''" :turn-id="turnId" />
+      <TrendPanel v-if="turnId !== '' && learningMode === 'after_class'" :turn-id="turnId" />
 
-      <section v-if="evaluation" class="page__eval">
+      <section v-if="evaluation && learningMode === 'after_class'" class="page__eval">
         <div class="page__eval-head">
           <h3 class="page__eval-title">教师评价</h3>
           <span class="page__eval-score">{{ evaluation.score }} 分</span>
@@ -173,7 +203,7 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
-      <HintLadder v-if="turnId !== ''" :turn-id="turnId" />
+      <HintLadder v-if="turnId !== '' && learningMode === 'class'" :turn-id="turnId" />
     </div>
   </section>
 </template>
@@ -188,6 +218,24 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.page__mode-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #ebedf0;
+  border-radius: 12px;
+  background: #fff;
+}
+.page__mode-buttons {
+  display: flex;
+  gap: 8px;
+}
+.page__mode-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #646566;
 }
 .page__loading {
   display: flex;
