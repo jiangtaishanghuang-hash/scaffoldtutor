@@ -66,6 +66,38 @@ def test_review_inserts_same_whitelist_step_before_original() -> None:
     assert validate_plan(result.model_dump(), {"a", "b"}).ok
 
 
+def test_checkpoint_keeps_main_node_and_gates_its_successor() -> None:
+    base = Plan(
+        plan_id="base",
+        nodes=[
+            PlanNode(node_id="n1", node_ref="a", title="A"),
+            PlanNode(node_id="n2", node_ref="b", title="B"),
+            PlanNode(node_id="n3", node_ref="c", title="C"),
+        ],
+        dependencies=[
+            Dependency(from_node="n1", to_node="n2"),
+            Dependency(from_node="n2", to_node="n3"),
+        ],
+    )
+
+    result = build_personalized_plan(base, [_action("b", PathAction.CHECKPOINT)])
+
+    assert [node.node_id for node in result.nodes] == [
+        "n1",
+        "n2",
+        "checkpoint-n2",
+        "n3",
+    ]
+    assert {(dep.from_node, dep.to_node) for dep in result.dependencies} == {
+        ("n1", "n2"),
+        ("n2", "checkpoint-n2"),
+        ("checkpoint-n2", "n3"),
+    }
+    assert "checkpoint" in result.nodes[2].node_id
+    assert "B" in (result.nodes[2].title or "")
+    assert validate_plan(result.model_dump(), {"a", "b", "c"}).ok
+
+
 def test_skip_multiple_nodes_preserves_reachable_predecessors() -> None:
     base = Plan(
         plan_id="base",

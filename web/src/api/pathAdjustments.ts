@@ -28,7 +28,13 @@ interface PathAdjustmentListDto {
   total: number
 }
 
-export type PathActionKind = 'review' | 'assess' | 'continue' | 'normal' | 'skip'
+export type PathActionKind =
+  | 'review'
+  | 'assess'
+  | 'continue'
+  | 'normal'
+  | 'skip'
+  | 'checkpoint'
 export type PathAdjustmentState = 'proposed' | 'approved' | 'rejected'
 
 export interface PathActionEntry {
@@ -51,7 +57,14 @@ export interface PathAdjustment {
   note: string | null
 }
 
-const ACTIONS: PathActionKind[] = ['review', 'assess', 'continue', 'normal', 'skip']
+const ACTIONS: PathActionKind[] = [
+  'review',
+  'assess',
+  'continue',
+  'normal',
+  'skip',
+  'checkpoint'
+]
 const STATES: PathAdjustmentState[] = ['proposed', 'approved', 'rejected']
 
 export const ACTION_LABELS: Record<PathActionKind, string> = {
@@ -59,7 +72,8 @@ export const ACTION_LABELS: Record<PathActionKind, string> = {
   assess: '先取证',
   continue: '继续学',
   normal: '按计划',
-  skip: '可跳过'
+  skip: '可跳过',
+  checkpoint: '掌握检查点'
 }
 
 export function actionLabel(action: string): string {

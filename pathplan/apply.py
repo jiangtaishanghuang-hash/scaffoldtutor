@@ -64,8 +64,14 @@ def build_personalized_plan(
         for node in kept
         if action_by_ref.get(node.node_ref) is PathAction.REVIEW
     }
+    checkpoint_targets = {
+        node.node_id
+        for node in kept
+        if action_by_ref.get(node.node_ref) is PathAction.CHECKPOINT
+    }
     new_nodes: list[PlanNode] = []
     review_id_for: dict[str, str] = {}
+    checkpoint_id_for: dict[str, str] = {}
     used_ids = {node.node_id for node in kept}
     for node in kept:
         if node.node_id in review_targets:
@@ -84,13 +90,32 @@ def build_personalized_plan(
                 )
             )
         new_nodes.append(node)
+        if node.node_id in checkpoint_targets:
+            candidate = f"checkpoint-{node.node_id}"
+            suffix = 2
+            while candidate in used_ids:
+                candidate = f"checkpoint-{node.node_id}-{suffix}"
+                suffix += 1
+            used_ids.add(candidate)
+            checkpoint_id_for[node.node_id] = candidate
+            new_nodes.append(
+                PlanNode(
+                    node_id=candidate,
+                    node_ref=node.node_ref,
+                    title=f"掌握检查点：{node.title or node.node_ref}"[:200],
+                )
+            )
 
-    if review_targets:
+    if review_targets or checkpoint_targets:
         redirected: set[tuple[str, str]] = set()
         for parent, child in dependencies:
-            redirected.add((parent, review_id_for.get(child, child)))
+            redirected.add(
+                (checkpoint_id_for.get(parent, parent), review_id_for.get(child, child))
+            )
         for node_id, review_id in review_id_for.items():
             redirected.add((review_id, node_id))
+        for node_id, checkpoint_id in checkpoint_id_for.items():
+            redirected.add((node_id, checkpoint_id))
         dependencies = redirected
 
     canonical = {
