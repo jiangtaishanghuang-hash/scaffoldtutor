@@ -17,6 +17,9 @@ const items = ref<Submission[]>([])
 const loading = ref(false)
 const busy = ref(false)
 const message = ref('')
+const revisionTarget = ref<Submission | null>(null)
+const latest = computed(() => items.value[items.value.length - 1] ?? null)
+const olderItems = computed(() => items.value.slice(0, -1).reverse())
 
 const canSubmit = computed(
   () => content.value.trim() !== '' && !busy.value && content.value.length <= 4000
@@ -63,7 +66,8 @@ async function onSubmit(): Promise<void> {
   const result = await createSubmission(
     props.turnId,
     content.value,
-    nodeRef.value === '' ? null : nodeRef.value
+    nodeRef.value === '' ? null : nodeRef.value,
+    revisionTarget.value?.submissionId
   )
   busy.value = false
   if (!result.ok) {
@@ -72,8 +76,14 @@ async function onSubmit(): Promise<void> {
   }
   message.value = ''
   content.value = ''
+  revisionTarget.value = null
   showToast('已提交，批改时可按证据编号引用')
   await load()
+}
+
+function startRevision(item: Submission): void {
+  revisionTarget.value = item
+  content.value = ''
 }
 
 watch(
@@ -93,6 +103,10 @@ onMounted(() => void load())
     <p class="submit__desc">
       提交后进入证据目录，教师批改与 AI 草稿会按
       <strong>E 编号</strong> 引用它——所以请写能核对的过程，而不只是答案。
+    </p>
+    <p v-if="revisionTarget" class="submit__revision-note">
+      正在修订第 {{ revisionTarget.revisionNo }} 版。原提交会保留在历史中。
+      <van-button size="mini" plain @click="revisionTarget = null">取消修订</van-button>
     </p>
     <van-field
       v-model="content"
@@ -121,7 +135,7 @@ onMounted(() => void load())
         :loading="busy"
         @click="onSubmit"
       >
-        提交
+        {{ revisionTarget ? '\u63d0\u4ea4\u4fee\u8ba2' : '\u63d0\u4ea4' }}
       </van-button>
     </div>
     <van-radio-group v-if="nodeOptions().length > 0" v-model="nodeRef" class="submit__nodes">
@@ -135,15 +149,27 @@ onMounted(() => void load())
       </van-radio>
     </van-radio-group>
     <p v-if="message" class="submit__message">{{ message }}</p>
-    <ul v-if="items.length > 0" class="submit__list">
-      <li v-for="item in items" :key="item.submissionId" class="submit__item">
+    <section v-if="latest" class="submit__latest">
+      <div class="submit__item-head">
+        <strong>最新提交 · 第 {{ latest.revisionNo }} 版</strong>
+        <span class="submit__item-meta">{{ new Date(latest.createdAt).toLocaleString() }}</span>
+      </div>
+      <p class="submit__item-text">{{ latest.content }}</p>
+      <van-button size="small" plain @click="startRevision(latest)">根据反馈提交修订版</van-button>
+    </section>
+    <details v-if="olderItems.length > 0" class="submit__history">
+      <summary>查看早期提交（{{ olderItems.length }} 版）</summary>
+      <ul class="submit__list">
+      <li v-for="item in olderItems" :key="item.submissionId" class="submit__item">
         <div class="submit__item-head">
-          <span class="submit__item-node">{{ item.nodeRef ?? '未标注节点' }}</span>
-          <span class="submit__item-meta">{{ item.charCount }} 字</span>
+          <span class="submit__item-node">第 {{ item.revisionNo }} 版 · {{ item.nodeRef ?? '未标注节点' }}</span>
+          <span class="submit__item-meta">{{ new Date(item.createdAt).toLocaleString() }}</span>
         </div>
         <p class="submit__item-text">{{ item.content }}</p>
+        <p v-if="item.supersedesId" class="submit__item-meta">修订自前一版</p>
       </li>
-    </ul>
+      </ul>
+    </details>
     <p v-else-if="!loading" class="submit__empty">
       还没有提交物。写一段思路，批改就能引用它，而不是只引用系统事件。
     </p>
@@ -178,6 +204,30 @@ onMounted(() => void load())
   font-size: 12px;
   line-height: 1.6;
   color: #646566;
+}
+.submit__revision-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: #1989fa;
+}
+.submit__latest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #c8e2ff;
+  border-radius: 8px;
+  background: #f5faff;
+}
+.submit__history summary {
+  padding: 8px 0;
+  color: #1989fa;
+  font-size: 12px;
+  cursor: pointer;
 }
 .submit__input {
   padding: 0;

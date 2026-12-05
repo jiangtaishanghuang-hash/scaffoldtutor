@@ -9,6 +9,8 @@ interface SubmissionDto {
   char_count: number
   content: string
   created_at: string
+  supersedes_id: string | null
+  revision_no: number
 }
 
 interface SubmissionListDto {
@@ -23,6 +25,8 @@ export interface Submission {
   charCount: number
   content: string
   createdAt: string
+  supersedesId: string | null
+  revisionNo: number
 }
 
 export interface SubmissionSnapshot {
@@ -45,7 +49,9 @@ function toSubmission(dto: SubmissionDto): Submission {
     nodeRef: dto.node_ref,
     charCount: dto.char_count,
     content: dto.content,
-    createdAt: dto.created_at
+    createdAt: dto.created_at,
+    supersedesId: dto.supersedes_id ?? null,
+    revisionNo: dto.revision_no ?? 1
   }
 }
 
@@ -74,12 +80,16 @@ export async function fetchSubmissions(
 export async function createSubmission(
   turnId: string,
   content: string,
-  nodeRef?: string | null
+  nodeRef?: string | null,
+  supersedesId?: string | null
 ): Promise<HttpResult<Submission>> {
+  const body: Record<string, string> = { content }
+  if (nodeRef) body.node_ref = nodeRef
+  if (supersedesId) body.supersedes_id = supersedesId
   const result = await request<SubmissionDto>({
     method: 'POST',
     path: `/api/turns/${encodeURIComponent(turnId)}/submissions`,
-    body: nodeRef ? { content, node_ref: nodeRef } : { content }
+    body
   })
   if (!result.ok || !result.data) {
     const code = result.error?.code ?? 'UNKNOWN'
