@@ -363,6 +363,24 @@ onMounted(() => {
                 证据：{{ item.evidenceRefs.join('、') || '无（待人工补充）' }}
               </span>
             </div>
+            <div v-if="item.evidenceItems.length > 0 || item.pinMissing" class="evaluations__evidence">
+              <details
+                v-for="evidence in item.evidenceItems"
+                :key="`${evidence.code}-${evidence.refId}`"
+                class="evaluations__evidence-item"
+              >
+                <summary>{{ evidence.code }} · {{ evidence.label }}</summary>
+                <p class="evaluations__evidence-meta">
+                  {{ evidence.occurredAt }}<span v-if="evidence.nodeRef"> · {{ evidence.nodeRef }}</span>
+                </p>
+                <p v-if="evidence.content" class="evaluations__evidence-content">
+                  {{ evidence.content }}
+                </p>
+              </details>
+              <p v-if="item.pinMissing" class="evaluations__evidence-warning">
+                这条历史评价没有保存稳定证据引用，无法安全还原当时的 E 编号。
+              </p>
+            </div>
             <p v-if="item.degraded" class="evaluations__degraded">
               {{ degradeReasonText(item.degradeReason) }}；评分留空，请对照证据人工终审。
             </p>
@@ -426,6 +444,24 @@ onMounted(() => {
               <span class="evaluations__score">{{ item.score }} 分</span>
             </div>
             <p v-if="diffLine(item)" class="evaluations__diff">{{ diffLine(item) }}</p>
+            <div v-if="item.evidenceItems.length > 0 || item.pinMissing" class="evaluations__evidence">
+              <details
+                v-for="evidence in item.evidenceItems"
+                :key="`${evidence.code}-${evidence.refId}`"
+                class="evaluations__evidence-item"
+              >
+                <summary>{{ evidence.code }} · {{ evidence.label }}</summary>
+                <p class="evaluations__evidence-meta">
+                  {{ evidence.occurredAt }}<span v-if="evidence.nodeRef"> · {{ evidence.nodeRef }}</span>
+                </p>
+                <p v-if="evidence.content" class="evaluations__evidence-content">
+                  {{ evidence.content }}
+                </p>
+              </details>
+              <p v-if="item.pinMissing" class="evaluations__evidence-warning">
+                这条历史评价没有保存稳定证据引用，无法安全还原当时的 E 编号。
+              </p>
+            </div>
             <p class="evaluations__text">{{ item.comment }}</p>
             <p v-if="item.feedback" class="evaluations__hint">{{ item.feedback }}</p>
           </li>
@@ -487,6 +523,34 @@ onMounted(() => {
 .evaluations__summary-diff {
   margin-left: 8px;
   color: var(--st-brand);
+}
+.evaluations__evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f8fa;
+}
+.evaluations__evidence-item {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #323233;
+}
+.evaluations__evidence-item summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.evaluations__evidence-meta,
+.evaluations__evidence-content,
+.evaluations__evidence-warning {
+  margin: 4px 0 0;
+  color: #646566;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evaluations__evidence-warning {
+  color: #b26a00;
 }
 .evaluations__breaker {
   padding: 12px 14px;

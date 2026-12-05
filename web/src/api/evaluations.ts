@@ -12,6 +12,20 @@ export type DegradeReason =
   | 'material_insufficient'
   | 'breaker_unreadable'
 
+interface EvaluationEvidenceDto {
+  code: string
+  kind: string
+  ref_id: string
+  label: string
+  occurred_at: string
+  content: string | null
+  node_ref: string | null
+  char_count: number | null
+  event_type: string | null
+  event_seq: number | null
+  pin_missing: boolean
+}
+
 interface EvaluationDto {
   evaluation_id: string
   turn_id: string
@@ -21,6 +35,8 @@ interface EvaluationDto {
   comment: string | null
   feedback: string | null
   evidence_refs: string[]
+  evidence_items: EvaluationEvidenceDto[]
+  pin_missing: boolean
   invalidated_reason: string | null
   degraded: boolean
   degrade_reason: string | null
@@ -91,6 +107,8 @@ export interface EvaluationSummary {
   comment: string | null
   feedback: string | null
   evidenceRefs: string[]
+  evidenceItems: EvaluationEvidence[]
+  pinMissing: boolean
   invalidatedReason: string | null
   /** 熔断/证据失败时产出的降级草稿：评分留空，需人工终审。 */
   degraded: boolean
@@ -101,6 +119,20 @@ export interface EvaluationSummary {
   createdAt: string
   updatedAt: string
   confirmedAt: string | null
+}
+
+export interface EvaluationEvidence {
+  code: string
+  kind: string
+  refId: string
+  label: string
+  occurredAt: string
+  content: string | null
+  nodeRef: string | null
+  charCount: number | null
+  eventType: string | null
+  eventSeq: number | null
+  pinMissing: boolean
 }
 
 export interface BreakerSnapshot {
@@ -162,6 +194,20 @@ function toEvaluation(dto: EvaluationDto): EvaluationSummary {
     comment: dto.comment,
     feedback: dto.feedback,
     evidenceRefs: Array.isArray(dto.evidence_refs) ? dto.evidence_refs : [],
+    evidenceItems: (dto.evidence_items ?? []).map((item) => ({
+      code: item.code,
+      kind: item.kind,
+      refId: item.ref_id,
+      label: item.label,
+      occurredAt: item.occurred_at,
+      content: item.content,
+      nodeRef: item.node_ref,
+      charCount: item.char_count,
+      eventType: item.event_type,
+      eventSeq: item.event_seq,
+      pinMissing: item.pin_missing === true
+    })),
+    pinMissing: dto.pin_missing === true,
     invalidatedReason: dto.invalidated_reason,
     degraded: dto.degraded === true,
     degradeReason: dto.degrade_reason as DegradeReason | null,
