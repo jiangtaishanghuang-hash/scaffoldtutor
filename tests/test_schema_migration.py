@@ -9,6 +9,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from api import db as api_db
 from api.db import missing_enum_checks
 from models import TurnStatus
@@ -163,6 +165,63 @@ def test_existing_path_adjustments_get_empty_preference_snapshot(
             "CHECK (state = 'proposed' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)));"
         )
         conn.commit()
+    finally:
+        conn.close()
+
+
+def test_existing_evaluations_get_empty_evidence_pins_idempotently(
+    tmp_path: Path, monkeypatch
+) -> None:
+    db_path = tmp_path / "evaluations_legacy.db"
+    monkeypatch.setenv("DB_PATH", str(db_path))
+    assert api_db.init_db() is True
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("DROP TABLE evaluations")
+        conn.execute(
+            "CREATE TABLE evaluations ("
+            "evaluation_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, "
+            "state TEXT NOT NULL, source TEXT NOT NULL, score INTEGER, "
+            "comment TEXT, feedback TEXT, "
+            "evidence_refs TEXT NOT NULL DEFAULT '[]', "
+            "invalidated_reason TEXT, ai_score INTEGER, "
+            "degraded INTEGER NOT NULL DEFAULT 0, degrade_reason TEXT, "
+            "evidence_hit_rate REAL, created_by TEXT NOT NULL, "
+            "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+            "confirmed_by TEXT, confirmed_at TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO evaluations (evaluation_id, turn_id, state, source, "
+            "evidence_refs, created_by, created_at, updated_at) "
+            "VALUES ('eval-old', 'turn-old', 'draft', 'ai', '[\"E1\"]', "
+            "'teacher', '2026-01-01', '2026-01-01')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert api_db.init_db() is True
+    assert api_db.init_db() is True
+
+    conn = api_db.get_connection()
+    try:
+        columns = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(evaluations)").fetchall()
+        }
+        assert "evidence_pins" in columns
+        row = conn.execute(
+            "SELECT evidence_refs, evidence_pins FROM evaluations "
+            "WHERE evaluation_id = 'eval-old'"
+        ).fetchone()
+        assert row["evidence_refs"] == '["E1"]'
+        assert row["evidence_pins"] == "[]"
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE evaluations SET evidence_pins = 'not-json' "
+                "WHERE evaluation_id = 'eval-old'"
+            )
     finally:
         conn.close()
 

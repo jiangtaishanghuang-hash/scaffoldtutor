@@ -214,6 +214,7 @@ CREATE TABLE IF NOT EXISTS evaluations (
   comment            TEXT,
   feedback           TEXT,
   evidence_refs      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_refs)),
+  evidence_pins      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_pins)),
   invalidated_reason TEXT,
   -- B4 批改差异率：AI 起草时的分数快照，终审不再覆盖它，差异因此可复算。
   ai_score           INTEGER CHECK (ai_score IS NULL
