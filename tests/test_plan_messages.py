@@ -25,9 +25,15 @@ def _failure(code: GenerationErrorCode, **kwargs: object) -> FailureSummary:
     )
 
 
-def _build(attempt_no: int, failure: FailureSummary | None = None):
+def _build(
+    attempt_no: int,
+    failure: FailureSummary | None = None,
+    *,
+    session_minutes: int = 15,
+):
     return DefaultMessageBuilder().build(
         goal="学会列表推导",
+        session_minutes=session_minutes,
         whitelist=WHITELIST,
         attempt_no=attempt_no,
         previous_failure=failure,
@@ -44,6 +50,12 @@ def test_first_attempt_has_no_correction_even_with_failure() -> None:
 def test_whitelist_is_sorted_and_explicit() -> None:
     messages = _build(1)
     assert "concept,practice,video" in messages[1].content
+
+
+def test_session_preference_changes_plan_granularity_without_removing_content() -> None:
+    content = _build(1, session_minutes=45)[1].content
+    assert "约 45 分钟" in content
+    assert "不得因时长偏好删减课程知识点" in content
 
 
 def test_second_attempt_unstructured_adds_correction() -> None:

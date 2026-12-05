@@ -28,6 +28,11 @@ HINT_MODEL_TIMEOUT_S = 15.0
 HINT_MODEL_MAX_CHARS = 80
 
 _LEVEL_HINTS = {1: "方向", 2: "定位", 3: "线索"}
+_STYLE_GUIDANCE = {
+    "examples_first": "优先用一个极短的熟悉例子引出思路，再让学生自己迁移。",
+    "step_by_step": "把提示写成当前最小的一步，引导学生继续推理。",
+    "concise": "用尽可能简短的措辞表达一个可操作动作。",
+}
 
 _SYSTEM_PROMPT = (
     "你是中学教师的课堂助手。针对学生的卡点，只给一条“方向性”提示："
@@ -47,6 +52,7 @@ def generate_hint(
     node_ref: str | None,
     level: int,
     material: HintMaterial | None = None,
+    explanation_style: str = "step_by_step",
 ) -> str | None:
     """尝试让模型写一条提示；不可用或失败时返回 None（调用方回落静态文案）。"""
     client = _client()
@@ -56,11 +62,15 @@ def generate_hint(
     level_text = _LEVEL_HINTS.get(level, "方向")
     focus = node_ref.strip() if isinstance(node_ref, str) and node_ref.strip() else "当前步骤"
     subject = topic.strip() if isinstance(topic, str) and topic.strip() else "当前主题"
+    style_guidance = _STYLE_GUIDANCE.get(
+        explanation_style, _STYLE_GUIDANCE["step_by_step"]
+    )
     prompt = (
         f"学习主题：{subject}\n"
         f"卡住的步骤：{focus}\n"
         f"这一条要给的提示级别：{level_text}"
         f"（{level}/3，级别越高越靠近具体线索，但仍不得给答案）\n"
+        f"学生偏好的讲解方式：{style_guidance}\n"
         "请只输出这一条提示本身。"
     )
 

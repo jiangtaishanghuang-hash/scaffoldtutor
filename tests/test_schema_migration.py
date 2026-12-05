@@ -142,3 +142,44 @@ def test_migration_is_idempotent(tmp_path: Path, monkeypatch) -> None:
         assert conn.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"] == 1
     finally:
         conn.close()
+
+
+def test_existing_path_adjustments_get_empty_preference_snapshot(
+    tmp_path: Path, monkeypatch
+) -> None:
+    db_path = tmp_path / "path_adjustments_legacy.db"
+    monkeypatch.setenv("DB_PATH", str(db_path))
+    assert api_db.init_db() is True
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.executescript(
+            "DROP TABLE path_adjustments;"
+            "CREATE TABLE path_adjustments ("
+            "adjustment_id TEXT PRIMARY KEY CHECK (length(trim(adjustment_id)) > 0), "
+            "turn_id TEXT NOT NULL REFERENCES turns(turn_id), version INTEGER NOT NULL, "
+            "state TEXT NOT NULL, actions TEXT NOT NULL, summary_snapshot TEXT NOT NULL, "
+            "created_by TEXT NOT NULL, created_at TEXT NOT NULL, decided_by TEXT, "
+            "decided_at TEXT, note TEXT, "
+            "CHECK (state = 'proposed' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)));"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert api_db.init_db() is True
+    assert api_db.init_db() is True
+
+    conn = api_db.get_connection()
+    try:
+        columns = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(path_adjustments)").fetchall()
+        }
+        assert "preference_snapshot" in columns
+        default = conn.execute(
+            "SELECT dflt_value FROM pragma_table_info('path_adjustments') "
+            "WHERE name = 'preference_snapshot'"
+        ).fetchone()
+        assert default["dflt_value"] == "'{}'"
+    finally:
+        conn.close()

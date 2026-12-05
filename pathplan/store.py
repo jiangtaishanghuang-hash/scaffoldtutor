@@ -6,7 +6,7 @@ import sqlite3
 from pathplan.models import PathActionItem, PathAdjustmentRow
 
 _COLUMNS = (
-    "adjustment_id, turn_id, version, state, actions, summary_snapshot, "
+    "adjustment_id, turn_id, version, state, actions, summary_snapshot, preference_snapshot, "
     "created_by, created_at, decided_by, decided_at, note"
 )
 
@@ -46,12 +46,21 @@ def _to_row(row: sqlite3.Row) -> PathAdjustmentRow:
         state=str(row["state"]),
         actions=_actions_from_json(row["actions"]),
         summary_snapshot=snapshot if isinstance(snapshot, dict) else {},
+        preference_snapshot=_preference_snapshot_from_json(row["preference_snapshot"]),
         created_by=row["created_by"],
         created_at=row["created_at"],
         decided_by=row["decided_by"],
         decided_at=row["decided_at"],
         note=row["note"],
     )
+
+
+def _preference_snapshot_from_json(raw: str) -> dict[str, object]:
+    try:
+        snapshot = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return snapshot if isinstance(snapshot, dict) else {}
 
 
 def next_version(conn: sqlite3.Connection, turn_id: str) -> int:
@@ -70,6 +79,7 @@ def insert_adjustment(
     version: int,
     actions: tuple[PathActionItem, ...],
     summary_snapshot: dict[str, str],
+    preference_snapshot: dict[str, object],
     created_by: str,
     created_at: str,
 ) -> PathAdjustmentRow:
@@ -86,14 +96,15 @@ def insert_adjustment(
     conn.execute(
         "INSERT INTO path_adjustments "
         "(adjustment_id, turn_id, version, state, actions, summary_snapshot, "
-        " created_by, created_at) "
-        "VALUES (?, ?, ?, 'proposed', ?, ?, ?, ?)",
+        " preference_snapshot, created_by, created_at) "
+        "VALUES (?, ?, ?, 'proposed', ?, ?, ?, ?, ?)",
         (
             adjustment_id,
             turn_id,
             version,
             json.dumps(payload, ensure_ascii=False),
             json.dumps(summary_snapshot, ensure_ascii=False, sort_keys=True),
+            json.dumps(preference_snapshot, ensure_ascii=False, sort_keys=True),
             created_by,
             created_at,
         ),

@@ -205,6 +205,7 @@ defineExpose({ focusNode })
     <div class="step-board__head">
       <h3 class="step-board__title">执行图</h3>
       <span class="step-board__status">{{ loading ? '加载中' : turnStatus }}</span>
+      <van-button size="mini" plain :disabled="loading" @click="load">刷新路径</van-button>
     </div>
 
     <p v-if="message" class="step-board__empty">{{ message }}</p>

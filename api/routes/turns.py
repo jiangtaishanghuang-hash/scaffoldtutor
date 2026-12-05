@@ -23,6 +23,7 @@ from api.auth.models import Principal
 from api.auth.scope import turn_scope
 from api.db import get_connection
 from api.errors import ApiError, error_body
+from api.preferences_service import get_preferences
 from api.mock_stream import CHUNK_INTERVAL_MS, build_chunks
 from api.schemas import (
     CurrentPlanBody,
@@ -541,6 +542,7 @@ def generate_turn_plan(
             turn_row = service.load_scoped_turn(
                 conn, turn_id, clause.sql_fragment, clause.params
             )
+            preferences = get_preferences(conn, principal.user_id)
         finally:
             conn.close()
     except sqlite3.Error as exc:
@@ -559,6 +561,7 @@ def generate_turn_plan(
         turn_id=turn_id,
         student_id=principal.user_id,
         goal=payload.goal,
+        session_minutes=preferences.session_minutes,
         # 资料模式下白名单默认就是资料里的知识点：学生贴了什么，就只允许
         # 生成什么，校验器仍然独立把关。
         whitelist=_generation_whitelist(

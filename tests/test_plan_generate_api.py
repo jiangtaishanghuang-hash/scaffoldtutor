@@ -34,8 +34,10 @@ class FakeModelClient:
     def __init__(self, responses) -> None:
         self.responses = list(responses)
         self.calls = 0
+        self.messages = []
 
     def complete(self, messages, *, timeout_s):
+        self.messages = messages
         index = min(self.calls, len(self.responses) - 1)
         item = self.responses[index]
         self.calls += 1
@@ -170,6 +172,45 @@ def test_generate_success_returns_201_with_plan(db, monkeypatch) -> None:
         (1, "applied", "initial")
     ]
     assert _pointer("t-1") == 1
+
+
+def test_generate_uses_saved_student_session_preference(db, monkeypatch) -> None:
+    from api.preferences_service import update_preferences
+
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO classes (class_id, name, teacher_id, created_at) "
+                "VALUES ('cls-001', '一班', 'teacher-1', ?)",
+                (CREATED_AT,),
+            )
+            conn.execute(
+                "INSERT INTO accounts (user_id, username, display_name, role, class_id, "
+                "password_digest, created_at) VALUES (?, 'stu-001', '小明', 'student', "
+                "'cls-001', 'x', ?)",
+                (STUDENT.user_id, CREATED_AT),
+            )
+            update_preferences(
+                conn,
+                user_id=STUDENT.user_id,
+                explanation_style="step_by_step",
+                session_minutes=45,
+                learning_goal="",
+            )
+    finally:
+        conn.close()
+    _insert_turn("t-1")
+    fake = FakeModelClient([_response()])
+    monkeypatch.setattr(turns_module, "_get_model_client", lambda: fake)
+
+    generate_turn_plan(
+        "t-1",
+        PlanGenerateRequest(goal="掌握二次函数", whitelist=["lesson"]),
+        STUDENT,
+    )
+
+    assert "约 45 分钟" in fake.messages[1].content
 
 
 def test_generate_uses_env_whitelist_when_request_omits_it(db, monkeypatch) -> None:

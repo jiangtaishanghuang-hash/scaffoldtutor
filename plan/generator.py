@@ -51,6 +51,7 @@ class GenerationRequest(BaseModel):
     turn_id: str
     student_id: str
     goal: str
+    session_minutes: int = 15
     whitelist: frozenset[str] | None = None
     # 与 turns.require_plan_approval 同义：声明后计划需教师放行才进 READY。
     require_plan_approval: bool = False
@@ -517,6 +518,7 @@ def generate_plan(
 
         messages = builder.build(
             goal=request.goal,
+            session_minutes=request.session_minutes,
             whitelist=whitelist,
             attempt_no=attempt_no,
             previous_failure=last_failure,

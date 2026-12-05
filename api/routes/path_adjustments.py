@@ -55,6 +55,7 @@ def _view(row: PathAdjustmentRow) -> PathAdjustmentView:
             )
             for item in row.actions
         ],
+        preference_snapshot=row.preference_snapshot,
         created_at=row.created_at,
         decided_at=row.decided_at,
         note=row.note,

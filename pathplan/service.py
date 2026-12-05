@@ -5,13 +5,18 @@ import uuid
 from datetime import datetime, timezone
 
 from assessments import rules as rules_module
+from api.preferences_service import get_preferences
 from pathplan import diff, planner, store
+from pathplan.apply import build_personalized_plan
 from pathplan.enums import PathAdjustmentState, PathErrorCode
 from pathplan.errors import PathError
 from pathplan.models import PathAdjustmentRow
 from progress import service as progress_service
+from plan_version.errors import PlanVersionError
 from scheduler.enums import TurnEvent
 from scheduler.events import append_event_in_txn
+from plan.schema import Plan
+from plan_version import service as plan_version_service
 
 
 def _utc_now() -> str:
@@ -30,7 +35,7 @@ def _owned_turn(conn: sqlite3.Connection, turn_id: str, student_id: str) -> sqli
 
 def _class_turn(conn: sqlite3.Connection, turn_id: str, teacher_id: str) -> sqlite3.Row:
     row = conn.execute(
-        "SELECT t.turn_id FROM turns t "
+        "SELECT t.turn_id, t.student_id FROM turns t "
         "JOIN accounts a ON a.user_id = t.student_id "
         "JOIN classes c ON c.class_id = a.class_id "
         "WHERE t.turn_id = ? AND c.teacher_id = ?",
@@ -63,12 +68,17 @@ def _exists(conn: sqlite3.Connection, adjustment_id: str) -> bool:
 def propose(conn: sqlite3.Connection, *, turn_id: str, teacher_id: str) -> PathAdjustmentRow:
     """教师发起一次调整建议；不落事件，批准时才写 PATH_ADJUSTED。"""
     try:
-        _class_turn(conn, turn_id, teacher_id)
+        turn = _class_turn(conn, turn_id, teacher_id)
         summary = progress_service.summarize(conn, turn_id)
         actions = planner.decide_actions(summary)
         if not actions:
             raise PathError(PathErrorCode.EMPTY_PATH, "no nodes to adjust")
         snapshot = {node.node_ref: node.level.value for node in summary.nodes}
+        preferences = get_preferences(conn, str(turn["student_id"]))
+        preference_snapshot = {
+            "explanation_style": preferences.explanation_style,
+            "session_minutes": preferences.session_minutes,
+        }
         return store.insert_adjustment(
             conn,
             adjustment_id=f"adj-{uuid.uuid4().hex[:16]}",
@@ -76,6 +86,7 @@ def propose(conn: sqlite3.Connection, *, turn_id: str, teacher_id: str) -> PathA
             version=store.next_version(conn, turn_id),
             actions=actions,
             summary_snapshot=snapshot,
+            preference_snapshot=preference_snapshot,
             created_by=teacher_id,
             created_at=_utc_now(),
         )
@@ -101,6 +112,37 @@ def decide(
                 PathErrorCode.ADJUSTMENT_NOT_PROPOSED,
                 f"adjustment {adjustment_id} already {row.state}",
             )
+        if approve:
+            current = plan_version_service.get_current_plan(conn, row.turn_id)
+            raw_plan = current.get("plan")
+            if not current.get("available") or not isinstance(raw_plan, dict):
+                raise PathError(
+                    PathErrorCode.EMPTY_PATH,
+                    "a complete plan is required before applying path adjustments",
+                )
+            try:
+                base_plan = Plan.model_validate(raw_plan)
+                adjusted_plan = build_personalized_plan(base_plan, row.actions)
+            except (ValueError, TypeError) as exc:
+                raise PathError(
+                    PathErrorCode.EMPTY_PATH,
+                    "the suggested path cannot produce a valid plan",
+                ) from exc
+            try:
+                plan_version_service.create_version(
+                    conn,
+                    turn_id=row.turn_id,
+                    mode="direct",
+                    plan=adjusted_plan.model_dump(),
+                    reason=(note or "教师确认个性化路径建议"),
+                    actor=teacher_id,
+                )
+            except PlanVersionError as exc:
+                raise PathError(
+                    PathErrorCode.EMPTY_PATH,
+                    exc.message,
+                    status_code=exc.http_status,
+                ) from exc
         decided = store.mark_decided(
             conn,
             adjustment_id=adjustment_id,
@@ -139,7 +181,10 @@ def list_for_turn(
             _owned_turn(conn, turn_id, actor_id)
         else:
             _class_turn(conn, turn_id, actor_id)
-        return store.list_for_turn(conn, turn_id)
+        rows = store.list_for_turn(conn, turn_id)
+        if is_student:
+            return [row for row in rows if row.state == PathAdjustmentState.APPROVED.value]
+        return rows
     except PathError:
         raise
     except sqlite3.Error as exc:

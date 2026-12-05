@@ -9,7 +9,9 @@
 export type CsvCell = string
 
 export function csvCell(value: CsvCell): string {
-  return `"${String(value).replace(/"/g, '""')}"`
+  const text = String(value)
+  const safe = /^[\u0000-\u0020]*[=+\-@]/.test(text) ? `'${text}` : text
+  return `"${safe.replace(/"/g, '""')}"`
 }
 
 export function toCsv(rows: ReadonlyArray<ReadonlyArray<CsvCell>>): string {

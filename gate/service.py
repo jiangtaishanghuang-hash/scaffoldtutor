@@ -21,6 +21,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
+from api.preferences_service import get_preferences
 from gate.enums import GATE_AFTER_LEVEL, MAX_HINT_LEVEL, GateState, HintErrorCode
 from gate.errors import HintError
 from gate.generator import generate_hint
@@ -114,6 +115,7 @@ def request_hint(
 
         level = shown + 1
         material = load_hint_material()
+        preferences = get_preferences(conn, student_id)
         order_no = _current_order_no(conn, turn_id)
         # 模型只负责措辞：没配模型/调用失败都回落静态文案，安全闸照跑。
         generated = generate_hint(
@@ -121,6 +123,7 @@ def request_hint(
             node_ref=node_ref,
             level=level,
             material=material,
+            explanation_style=preferences.explanation_style,
         )
         candidate = generated if generated is not None else hint_for_level(material, level)
         guarded = guarded_hint(candidate, material.fallback_hint)

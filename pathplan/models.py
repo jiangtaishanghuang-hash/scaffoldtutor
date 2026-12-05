@@ -22,6 +22,7 @@ class PathAdjustmentRow:
     state: str
     actions: tuple[PathActionItem, ...] = field(default_factory=tuple)
     summary_snapshot: dict[str, str] = field(default_factory=dict)
+    preference_snapshot: dict[str, object] = field(default_factory=dict)
     created_by: str = ""
     created_at: str = ""
     decided_by: str | None = None

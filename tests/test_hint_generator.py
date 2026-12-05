@@ -19,9 +19,11 @@ class FakeClient:
         self._text = text
         self._boom = boom
         self.calls = 0
+        self.messages = []
 
     def complete(self, messages, *, timeout_s):  # noqa: ANN001 - 与真实客户端同签名
         self.calls += 1
+        self.messages = messages
         if self._boom:
             raise TimeoutError("model call timed out")
         return ModelResponse(
@@ -134,3 +136,35 @@ def test_unconfigured_model_uses_static_hint_and_skips_call(db, monkeypatch) -> 
     material = load_hint_material()
     assert fake.calls == 0  # 没配模型不发请求，课堂不等网络
     assert outcome.text == material.hints[0]
+
+
+@pytest.mark.parametrize(
+    ("style", "expected"),
+    [
+        ("examples_first", "极短的熟悉例子"),
+        ("step_by_step", "当前最小的一步"),
+        ("concise", "尽可能简短"),
+    ],
+)
+def test_saved_explanation_style_guides_model_hint(db, monkeypatch, style, expected):
+    from api.preferences_service import update_preferences
+
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            update_preferences(
+                conn,
+                user_id="s-1",
+                explanation_style=style,
+                session_minutes=15,
+                learning_goal="",
+            )
+    finally:
+        conn.close()
+
+    fake = FakeClient(text="先画出抛物线的大致形状，再标出顶点。")
+    monkeypatch.setattr(generator_module, "_client", lambda: fake)
+
+    _ask()
+
+    assert expected in fake.messages[1]["content"]

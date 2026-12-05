@@ -15,6 +15,7 @@ import {
  * 建议本身不生效——只有教师点"批准"才写事件并改变路径口径。
  */
 const props = defineProps<{ turnId: string; readonly?: boolean }>()
+const emit = defineEmits<{ applied: [] }>()
 
 const items = ref<PathAdjustment[]>([])
 const loading = ref(false)
@@ -53,6 +54,11 @@ const stateLabels: Record<string, string> = {
   proposed: '待教师确认',
   approved: '已生效',
   rejected: '已驳回'
+}
+const preferenceLabels: Record<string, string> = {
+  examples_first: '先看例题',
+  step_by_step: '分步骤讲解',
+  concise: '简洁提示'
 }
 
 async function load(): Promise<void> {
@@ -109,6 +115,9 @@ async function onDecide(decision: 'approve' | 'reject'): Promise<void> {
   }
   message.value = ''
   await load()
+  if (decision === 'approve') {
+    emit('applied')
+  }
 }
 
 onMounted(() => {
@@ -128,8 +137,8 @@ watch(
     <header class="path-adjust__head">
       <h3 class="path-adjust__title">路径调整</h3>
       <p class="path-adjust__desc">
-        根据当前证据给每个知识点一个建议动作：已掌握且先修到位可跳过，有失败或提示过多先复习，
-        证据不足先取证。建议需要教师确认后才生效，且不会改动计划版本。
+        根据当前学习证据生成建议。教师批准后会创建计划新版本；尚未开始的回合立即更新执行图，
+        已开始的回合保留当前执行图，等安全边界再应用。
       </p>
     </header>
 
@@ -146,6 +155,11 @@ watch(
       <p class="path-adjust__meta">
         v{{ latest.version }} · {{ stateLabels[latest.state] ?? latest.state }}
         <span v-if="latest.note !== null"> · 说明：{{ latest.note }}</span>
+      </p>
+      <p class="path-adjust__meta">
+        生成时的学生偏好：
+        {{ preferenceLabels[String(latest.preferenceSnapshot.explanation_style)] ?? '默认讲解' }}
+        · 单次 {{ latest.preferenceSnapshot.session_minutes ?? 15 }} 分钟
       </p>
       <ul class="path-adjust__list">
         <li v-for="item in latest.actions" :key="item.nodeRef" class="path-adjust__item">

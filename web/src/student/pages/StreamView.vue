@@ -6,6 +6,7 @@ import { fetchStudentEvaluation, type EvaluationSummary } from '@/api/evaluation
 import HintLadder from '@/student/components/HintLadder.vue'
 import AssessmentCard from '@/student/components/AssessmentCard.vue'
 import StepBoard from '@/student/components/StepBoard.vue'
+import StudentConfirmedPath from '@/student/components/StudentConfirmedPath.vue'
 import SubmissionBox from '@/student/components/SubmissionBox.vue'
 import ProgressPanel from '@/student/components/ProgressPanel.vue'
 import KnowledgeMap from '@/student/components/KnowledgeMap.vue'
@@ -145,6 +146,8 @@ onBeforeUnmount(() => {
       <AssessmentCard v-if="turnId !== ''" :turn-id="turnId" />
 
       <StepBoard ref="stepBoardRef" :turn-id="turnId" />
+
+      <StudentConfirmedPath v-if="turnId !== ''" :turn-id="turnId" />
 
       <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" />
 

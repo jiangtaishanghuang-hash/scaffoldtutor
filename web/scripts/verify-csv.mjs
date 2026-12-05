@@ -37,6 +37,8 @@ function check(name, actual, expected) {
 
 // 1. 引号要成对翻倍，否则列会错位
 check('引号转义', csvCell('他说"停"'), '"他说""停"""')
+check('公式前缀安全', csvCell('=1+1'), '"\'=1+1"')
+check('空白后的公式前缀安全', csvCell('  @SUM(A1:A2)'), '"\'  @SUM(A1:A2)"')
 
 // 2. 逗号与换行必须被引号包住，而不是被当成分隔符
 check('逗号不劈列', csvCell('a,b'), '"a,b"')

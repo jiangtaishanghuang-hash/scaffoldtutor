@@ -305,6 +305,7 @@ CREATE TABLE IF NOT EXISTS path_adjustments (
                    CHECK (state IN ('proposed', 'approved', 'rejected')),
   actions          TEXT NOT NULL CHECK (json_valid(actions)),
   summary_snapshot TEXT NOT NULL CHECK (json_valid(summary_snapshot)),
+  preference_snapshot TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(preference_snapshot)),
   created_by       TEXT NOT NULL,
   created_at       TEXT NOT NULL,
   decided_by       TEXT,
@@ -334,3 +335,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_assessments_turn_node
   ON assessments(turn_id, node_ref);
 CREATE INDEX IF NOT EXISTS idx_assessments_turn_created
   ON assessments(turn_id, created_at);
+
+-- 学生显式学习偏好：只保存呈现方式、单次时长和当前目标，不存推断画像。
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id           TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE,
+  explanation_style TEXT NOT NULL DEFAULT 'step_by_step'
+                    CHECK (explanation_style IN ('examples_first', 'step_by_step', 'concise')),
+  session_minutes   INTEGER NOT NULL DEFAULT 15
+                    CHECK (session_minutes IN (15, 30, 45)),
+  learning_goal     TEXT NOT NULL DEFAULT ''
+                    CHECK (length(learning_goal) <= 500),
+  updated_at        TEXT NOT NULL
+);

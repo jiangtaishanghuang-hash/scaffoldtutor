@@ -24,6 +24,7 @@ from api.routes import (
     knowledge_map,
     path_adjustments,
     plan_versions,
+    preferences,
     progress,
     submissions,
     turn_heatmap,
@@ -115,6 +116,7 @@ app.include_router(submissions.router)
 app.include_router(assessments.router)
 app.include_router(assessments.form_router)
 app.include_router(progress.router)
+app.include_router(preferences.router)
 app.include_router(path_adjustments.router)
 app.include_router(path_adjustments.decisions_router)
 app.include_router(knowledge_map.router)

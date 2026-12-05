@@ -227,6 +227,14 @@ async function selectTurn(turn: TeacherTurn): Promise<void> {
   }
 }
 
+async function onPathApplied(): Promise<void> {
+  const turn = selected.value
+  if (turn !== null) {
+    await selectTurn(turn)
+    showToast('路径审批结果和计划版本已刷新')
+  }
+}
+
 function parsePlan(): Record<string, unknown> | null {
   const text = planJson.value.trim()
   if (text === '') {
@@ -480,7 +488,7 @@ onMounted(() => {
           <TurnHeatmap v-if="selected" :turn-id="selected.turnId" />
 
           <h3 class="plans__subtitle">路径调整</h3>
-          <PathAdjustmentPanel v-if="selected" :turn-id="selected.turnId" />
+          <PathAdjustmentPanel v-if="selected" :turn-id="selected.turnId" @applied="onPathApplied" />
 
           <h3 class="plans__subtitle">知识地图</h3>
           <KnowledgeMap v-if="selected" :turn-id="selected.turnId" />

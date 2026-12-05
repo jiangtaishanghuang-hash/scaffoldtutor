@@ -770,6 +770,7 @@ class PathAdjustmentView(BaseModel):
     version: int
     state: str
     actions: list[PathActionView] = Field(default_factory=list)
+    preference_snapshot: dict[str, str | int]
     created_at: str
     decided_at: str | None = None
     note: str | None = None
@@ -953,3 +954,20 @@ class ClassMatrixResponse(BaseModel):
     end_date: str
     nodes: list[MatrixNodeView] = Field(default_factory=list)
     students: list[MatrixStudentView] = Field(default_factory=list)
+
+
+class UserPreferencesUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    explanation_style: Literal["examples_first", "step_by_step", "concise"]
+    session_minutes: Literal[15, 30, 45]
+    learning_goal: str = Field(max_length=500)
+
+
+class UserPreferencesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    explanation_style: Literal["examples_first", "step_by_step", "concise"]
+    session_minutes: Literal[15, 30, 45]
+    learning_goal: str = Field(max_length=500)
+    updated_at: str | None

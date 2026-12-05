@@ -95,6 +95,65 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/preferences:
+    get:
+      operationId: getMyPreferences
+      tags: [preferences]
+      summary: 当前学生的显式学习偏好
+      responses:
+        '200':
+          description: 偏好设置；未设置时返回默认值
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPreferencesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: updateMyPreferences
+      tags: [preferences]
+      summary: 更新当前学生的显式学习偏好
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPreferencesUpdateRequest'
+      responses:
+        '200':
+          description: 已保存的偏好
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPreferencesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+    delete:
+      operationId: resetMyPreferences
+      tags: [preferences]
+      summary: 重置当前学生的显式学习偏好
+      responses:
+        '200':
+          description: 重置后生效的默认偏好
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPreferencesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/classes:
     get:
       operationId: listClasses
@@ -3525,7 +3584,7 @@ components:
 
     PathAdjustmentView:
       type: object
-      required: [adjustment_id, turn_id, version, state, created_at]
+      required: [adjustment_id, turn_id, version, state, preference_snapshot, created_at]
       properties:
         adjustment_id:
           type: string
@@ -3540,6 +3599,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PathActionView'
+        preference_snapshot:
+          type: object
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: integer
         created_at:
           type: string
         decided_at:
@@ -3999,3 +4064,35 @@ components:
           type: boolean
         next_order_no:
           type: [integer, 'null']
+
+    UserPreferencesUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [explanation_style, session_minutes, learning_goal]
+      properties:
+        explanation_style:
+          type: string
+          enum: [examples_first, step_by_step, concise]
+        session_minutes:
+          type: integer
+          enum: [15, 30, 45]
+        learning_goal:
+          type: string
+          maxLength: 500
+
+    UserPreferencesResponse:
+      type: object
+      additionalProperties: false
+      required: [explanation_style, session_minutes, learning_goal, updated_at]
+      properties:
+        explanation_style:
+          type: string
+          enum: [examples_first, step_by_step, concise]
+        session_minutes:
+          type: integer
+          enum: [15, 30, 45]
+        learning_goal:
+          type: string
+          maxLength: 500
+        updated_at:
+          type: [string, 'null']

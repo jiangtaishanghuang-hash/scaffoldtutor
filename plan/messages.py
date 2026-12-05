@@ -53,6 +53,7 @@ class MessageBuilder(Protocol):
         self,
         *,
         goal: str,
+        session_minutes: int,
         whitelist: frozenset[str],
         attempt_no: int,
         previous_failure: FailureSummary | None,
@@ -64,6 +65,7 @@ class DefaultMessageBuilder:
         self,
         *,
         goal: str,
+        session_minutes: int = 15,
         whitelist: frozenset[str],
         attempt_no: int,
         previous_failure: FailureSummary | None,
@@ -71,6 +73,8 @@ class DefaultMessageBuilder:
         allowed = ",".join(sorted(whitelist))
         user = (
             f"学习目标：{goal}\n"
+            f"单次学习时长偏好：约 {session_minutes} 分钟；请据此控制计划拆分粒度，"
+            "保留完整先修依赖，不得因时长偏好删减课程知识点。\n"
             f"可用节点类型（node_ref 只能取自这里）：{allowed}\n"
             "请输出 JSON。"
         )

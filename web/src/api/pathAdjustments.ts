@@ -17,6 +17,7 @@ interface PathAdjustmentDto {
   version: number
   state: string
   actions: PathActionDto[]
+  preference_snapshot: Record<string, string | number>
   created_at: string
   decided_at: string | null
   note: string | null
@@ -44,6 +45,7 @@ export interface PathAdjustment {
   version: number
   state: PathAdjustmentState
   actions: PathActionEntry[]
+  preferenceSnapshot: Record<string, string | number>
   createdAt: string
   decidedAt: string | null
   note: string | null
@@ -95,6 +97,7 @@ export function toPathAdjustment(dto: PathAdjustmentDto): PathAdjustment {
       level: item.level,
       reason: item.reason
     })),
+    preferenceSnapshot: dto.preference_snapshot ?? {},
     createdAt: dto.created_at,
     decidedAt: dto.decided_at,
     note: dto.note

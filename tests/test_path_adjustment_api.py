@@ -19,6 +19,9 @@ from api.errors import ApiError
 from api.routes.path_adjustments import list_adjustments, propose_adjustment
 from pathplan import service as path_service
 from pathplan.errors import PathError
+from plan_version.bootstrap import bootstrap_initial_version
+from plan_version.errors import PlanVersionError, PlanVersionErrorCode
+from plan_version.service import get_current_plan
 
 CREATED_AT = "2026-01-01T00:00:00+00:00"
 TURN_ID = "turn-p3"
@@ -72,7 +75,15 @@ def db(tmp_path, monkeypatch):
     yield
 
 
-def _seed(*, steps: tuple[tuple[str, str], ...] = (("kp-2.1", "DONE"), ("kp-2.2", "RUNNING"), ("kp-2.3", "PENDING"))) -> None:
+def _seed(
+    *,
+    steps: tuple[tuple[str, str], ...] = (
+        ("kp-2.1", "DONE"),
+        ("kp-2.2", "RUNNING"),
+        ("kp-2.3", "PENDING"),
+    ),
+    turn_status: str = "RUNNING",
+) -> None:
     conn = api_db.get_connection()
     try:
         with conn:
@@ -94,14 +105,16 @@ def _seed(*, steps: tuple[tuple[str, str], ...] = (("kp-2.1", "DONE"), ("kp-2.2"
             conn.execute(
                 "INSERT INTO turns "
                 "(turn_id, student_id, topic, status, seq, created_at, updated_at) "
-                "VALUES (?, ?, ?, 'RUNNING', 1, ?, ?)",
-                (TURN_ID, "stu-001", "二次函数", CREATED_AT, CREATED_AT),
+                "VALUES (?, ?, ?, ?, 1, ?, ?)",
+                (TURN_ID, "stu-001", "二次函数", turn_status, CREATED_AT, CREATED_AT),
             )
             conn.execute(
                 "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
                 "VALUES (?, ?, 'PLAN_VALIDATED', ?, 1, ?)",
                 ("ev-plan", TURN_ID, json.dumps(PLAN_PAYLOAD, ensure_ascii=False), CREATED_AT),
             )
+            bootstrap_initial_version(conn, TURN_ID, PLAN_PAYLOAD)
+            conn.execute("DELETE FROM steps WHERE turn_id = ?", (TURN_ID,))
             for index, (node_ref, status) in enumerate(steps, start=1):
                 conn.execute(
                     "INSERT INTO steps (step_id, turn_id, node_ref, status, order_no, created_at) "
@@ -116,10 +129,26 @@ def _append_event(seq: int, event_type: str, payload: dict[str, object]) -> None
     conn = api_db.get_connection()
     try:
         with conn:
+            latest = conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) FROM events WHERE turn_id = ?",
+                (TURN_ID,),
+            ).fetchone()[0]
+            actual_seq = max(seq, int(latest) + 1)
             conn.execute(
                 "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
-                (f"ev-{seq}", TURN_ID, event_type, json.dumps(payload), seq, CREATED_AT),
+                (
+                    f"ev-{seq}",
+                    TURN_ID,
+                    event_type,
+                    json.dumps(payload),
+                    actual_seq,
+                    CREATED_AT,
+                ),
+            )
+            conn.execute(
+                "UPDATE turns SET seq = ? WHERE turn_id = ?",
+                (actual_seq, TURN_ID),
             )
     finally:
         conn.close()
@@ -239,10 +268,25 @@ def test_other_teacher_cannot_propose_or_decide(db):
 
 def test_student_sees_own_adjustments_only(db):
     _seed()
-    propose_adjustment(TURN_ID, principal=TEACHER)
+    proposed = propose_adjustment(TURN_ID, principal=TEACHER)
+    # 学生不应在教师决策前看到草案；审批后才看到生效记录。
+    assert list_adjustments(TURN_ID, principal=STUDENT).total == 0
+    conn = api_db.get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        path_service.decide(
+            conn,
+            adjustment_id=proposed.adjustment_id,
+            teacher_id=TEACHER.user_id,
+            approve=True,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
     listed = list_adjustments(TURN_ID, principal=STUDENT)
     assert listed.total == 1
-    assert listed.items[0].state == "proposed"
+    assert listed.items[0].state == "approved"
 
     other = Principal(
         user_id="stu-999",
@@ -255,3 +299,111 @@ def test_student_sees_own_adjustments_only(db):
     with pytest.raises(ApiError) as error:
         list_adjustments(TURN_ID, principal=other)
     assert error.value.status_code == 404
+
+
+def test_approved_review_path_rebuilds_unstarted_ready_execution_graph(db):
+    _seed(
+        turn_status="READY",
+        steps=(
+            ("kp-2.1", "PENDING"),
+            ("kp-2.2", "PENDING"),
+            ("kp-2.3", "PENDING"),
+        ),
+    )
+    for seq in (2, 3, 4):
+        _append_event(seq, "HINT_SHOWN", {"level": 1, "node_ref": "kp-2.2"})
+
+    proposed = propose_adjustment(TURN_ID, principal=TEACHER)
+    assert {item.node_ref: item.action for item in proposed.actions}["kp-2.2"] == "review"
+
+    conn = api_db.get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        path_service.decide(
+            conn,
+            adjustment_id=proposed.adjustment_id,
+            teacher_id=TEACHER.user_id,
+            approve=True,
+            note="按卡点增加复习",
+        )
+        conn.commit()
+        current = conn.execute(
+            "SELECT plan_version, status FROM turns WHERE turn_id = ?", (TURN_ID,)
+        ).fetchone()
+        current_plan = get_current_plan(conn, TURN_ID)
+        steps_after = conn.execute(
+            "SELECT node_ref, order_no, status FROM steps WHERE turn_id = ? "
+            "ORDER BY order_no",
+            (TURN_ID,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert current["plan_version"] == 2
+    assert current["status"] == "READY"
+    assert [node["title"] for node in current_plan["plan"]["nodes"]] == [
+        "二次函数基础与图像",
+        "复习：顶点、对称轴与最值",
+        "顶点、对称轴与最值",
+        "二次函数应用题",
+    ]
+    assert len(steps_after) == 4
+    assert {row["status"] for row in steps_after} == {"PENDING"}
+
+
+def test_approve_maps_plan_version_conflict_to_path_error(db, monkeypatch):
+    _seed()
+    conn = api_db.get_connection()
+    try:
+        proposed = path_service.propose(conn, turn_id=TURN_ID, teacher_id=TEACHER.user_id)
+        conn.commit()
+
+        def conflict(*args, **kwargs):
+            raise PlanVersionError(PlanVersionErrorCode.PLAN_VERSION_CONFLICT)
+
+        monkeypatch.setattr(path_service.plan_version_service, "create_version", conflict)
+        with pytest.raises(PathError) as exc:
+            path_service.decide(
+                conn,
+                adjustment_id=proposed.adjustment_id,
+                teacher_id=TEACHER.user_id,
+                approve=True,
+            )
+        assert exc.value.status_code == 409
+        stored = path_service.store.get_adjustment(conn, proposed.adjustment_id)
+        assert stored is not None and stored.state == "proposed"
+    finally:
+        conn.close()
+
+
+def test_path_proposal_freezes_student_preference_snapshot(db):
+    from api.preferences_service import update_preferences
+
+    _seed()
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            update_preferences(
+                conn,
+                user_id="stu-001",
+                explanation_style="examples_first",
+                session_minutes=30,
+                learning_goal="",
+            )
+        proposed = path_service.propose(conn, turn_id=TURN_ID, teacher_id=TEACHER.user_id)
+        assert proposed.preference_snapshot == {
+            "explanation_style": "examples_first",
+            "session_minutes": 30,
+        }
+        with conn:
+            update_preferences(
+                conn,
+                user_id="stu-001",
+                explanation_style="concise",
+                session_minutes=45,
+                learning_goal="",
+            )
+        stored = path_service.store.get_adjustment(conn, proposed.adjustment_id)
+        assert stored.preference_snapshot == proposed.preference_snapshot
+    finally:
+        conn.close()
