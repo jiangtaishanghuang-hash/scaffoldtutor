@@ -65,7 +65,12 @@ onMounted(async () => {
           @click="openTurn(item.turnId)"
         >
           <span class="page__item-topic">{{ item.topic }}</span>
-          <span class="page__item-time">{{ formatTime(item.createdAt) }}</span>
+          <span class="page__item-meta">
+            <span class="page__item-mode">
+              {{ item.learningMode === 'after_class' ? '课后复习' : '课上学习' }}
+            </span>
+            <span class="page__item-time">{{ formatTime(item.createdAt) }}</span>
+          </span>
         </li>
       </ul>
     </section>
@@ -156,6 +161,19 @@ onMounted(async () => {
   flex: none;
   font-size: 12px;
   color: #969799;
+}
+.page__item-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.page__item-mode {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #f0f5ff;
+  color: #2f54eb;
+  font-size: 11px;
 }
 .page__guide-line {
   margin: 0 0 8px;

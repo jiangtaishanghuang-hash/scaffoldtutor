@@ -9,10 +9,13 @@
 const STORAGE_KEY = 'scaffoldtutor.recentTurns.v1'
 const MAX_ENTRIES = 5
 
+export type LearningMode = 'class' | 'after_class'
+
 export interface RecentTurn {
   turnId: string
   topic: string
   createdAt: string
+  learningMode: LearningMode
 }
 
 function isRecentTurn(value: unknown): value is RecentTurn {
@@ -24,8 +27,23 @@ function isRecentTurn(value: unknown): value is RecentTurn {
     typeof item.turnId === 'string' &&
     item.turnId !== '' &&
     typeof item.topic === 'string' &&
-    typeof item.createdAt === 'string'
+    typeof item.createdAt === 'string' &&
+    (item.learningMode === undefined ||
+      item.learningMode === 'class' ||
+      item.learningMode === 'after_class')
   )
+}
+
+function normalizeRecentTurn(value: unknown): RecentTurn | null {
+  if (!isRecentTurn(value)) {
+    return null
+  }
+  return {
+    turnId: value.turnId,
+    topic: value.topic,
+    createdAt: value.createdAt,
+    learningMode: value.learningMode === 'after_class' ? 'after_class' : 'class'
+  }
 }
 
 export function listRecentTurns(): RecentTurn[] {
@@ -38,7 +56,10 @@ export function listRecentTurns(): RecentTurn[] {
     if (!Array.isArray(parsed)) {
       return []
     }
-    return parsed.filter(isRecentTurn).slice(0, MAX_ENTRIES)
+    return parsed
+      .map(normalizeRecentTurn)
+      .filter((item): item is RecentTurn => item !== null)
+      .slice(0, MAX_ENTRIES)
   } catch {
     // 隐私模式或存储被禁用时按"没有记录"处理，不影响学习流程。
     return []
@@ -52,7 +73,8 @@ export function rememberTurn(turnId: string, topic: string): void {
   const entry: RecentTurn = {
     turnId,
     topic: topic.trim() === '' ? '未命名主题' : topic.trim(),
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    learningMode: 'class'
   }
   const rest = listRecentTurns().filter((item) => item.turnId !== turnId)
   try {
@@ -62,5 +84,26 @@ export function rememberTurn(turnId: string, topic: string): void {
     )
   } catch {
     // 写入失败同样不影响主流程，下次进首页只是看不到这条记录。
+  }
+}
+
+export function getLearningMode(turnId: string): LearningMode {
+  return listRecentTurns().find((item) => item.turnId === turnId)?.learningMode ?? 'class'
+}
+
+export function rememberLearningMode(turnId: string, learningMode: LearningMode): void {
+  if (turnId === '') {
+    return
+  }
+  const recent = listRecentTurns()
+  const index = recent.findIndex((item) => item.turnId === turnId)
+  if (index < 0) {
+    return
+  }
+  recent[index] = { ...recent[index], learningMode }
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(recent.slice(0, MAX_ENTRIES)))
+  } catch {
+    // The saved mode is a convenience; storage failure never blocks the study flow.
   }
 }

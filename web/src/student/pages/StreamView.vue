@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiClient } from '@/api/client'
 import { fetchStudentEvaluation, type EvaluationSummary } from '@/api/evaluations'
@@ -11,6 +11,7 @@ import SubmissionBox from '@/student/components/SubmissionBox.vue'
 import ProgressPanel from '@/student/components/ProgressPanel.vue'
 import KnowledgeMap from '@/student/components/KnowledgeMap.vue'
 import TrendPanel from '@/student/components/TrendPanel.vue'
+import { getLearningMode, rememberLearningMode } from '@/stores/recentTurns'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
@@ -57,6 +58,14 @@ function currentTurnId(): string {
 }
 
 const turnId = computed(() => currentTurnId())
+
+watch(turnId, (id) => {
+  learningMode.value = getLearningMode(id)
+})
+
+watch(learningMode, (mode) => {
+  rememberLearningMode(turnId.value, mode)
+})
 
 async function loadEvaluation(): Promise<void> {
   if (turnId.value === '') {
@@ -110,6 +119,7 @@ function onError(error: NormalizedError): void {
 
 onMounted(() => {
   const id = currentTurnId()
+  learningMode.value = getLearningMode(id)
   if (id === '') {
     loading.value = false
     errorMessage.value = '未找到相关记录'
