@@ -2588,6 +2588,32 @@ components:
           type: [string, 'null']
         updated_at:
           type: string
+    EvaluationEvidenceView:
+      type: object
+      required: [code, kind, ref_id, label, occurred_at]
+      properties:
+        code:
+          type: string
+        kind:
+          type: string
+        ref_id:
+          type: string
+        label:
+          type: string
+        occurred_at:
+          type: string
+        content:
+          type: [string, 'null']
+        node_ref:
+          type: [string, 'null']
+        char_count:
+          type: [integer, 'null']
+        event_type:
+          type: [string, 'null']
+        event_seq:
+          type: [integer, 'null']
+        pin_missing:
+          type: boolean
     EvaluationView:
       type: object
       required: [evaluation_id, turn_id, state, source, created_at, updated_at]
@@ -2612,6 +2638,12 @@ components:
           type: array
           items:
             type: string
+        evidence_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvaluationEvidenceView'
+        pin_missing:
+          type: boolean
         invalidated_reason:
           type: [string, 'null']
         degraded:

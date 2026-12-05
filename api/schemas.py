@@ -444,6 +444,20 @@ class BreakerView(BaseModel):
     updated_at: str
 
 
+class EvaluationEvidenceView(BaseModel):
+    code: str
+    kind: str
+    ref_id: str
+    label: str
+    occurred_at: str
+    content: str | None = None
+    node_ref: str | None = None
+    char_count: int | None = None
+    event_type: str | None = None
+    event_seq: int | None = None
+    pin_missing: bool = False
+
+
 class EvaluationView(BaseModel):
     evaluation_id: str
     turn_id: str
@@ -453,6 +467,8 @@ class EvaluationView(BaseModel):
     comment: str | None = None
     feedback: str | None = None
     evidence_refs: list[str] = Field(default_factory=list)
+    evidence_items: list[EvaluationEvidenceView] = Field(default_factory=list)
+    pin_missing: bool = False
     invalidated_reason: str | None = None
     degraded: bool = Field(
         default=False, description="是否为熔断降级草稿（规则预批改，无模型参与）"

@@ -21,7 +21,7 @@ from api.schemas import (
     EvaluationsSummaryResponse,
     EvaluationView,
 )
-from evaluations import service, store
+from evaluations import evidence, service, store
 from evaluations.errors import EvaluationError
 from evaluations.models import BreakerRow, EvaluationRow
 
@@ -37,7 +37,10 @@ def _api_error(exc: EvaluationError) -> ApiError:
     return ApiError(exc.status_code, exc.code.value, exc.message)
 
 
-def _evaluation_view(row: EvaluationRow) -> EvaluationView:
+def _evaluation_view(
+    conn: sqlite3.Connection, row: EvaluationRow
+) -> EvaluationView:
+    resolved, _ = evidence.resolve_pins(conn, row.turn_id, row.evidence_pins)
     return EvaluationView(
         evaluation_id=row.evaluation_id,
         turn_id=row.turn_id,
@@ -47,6 +50,8 @@ def _evaluation_view(row: EvaluationRow) -> EvaluationView:
         comment=row.comment,
         feedback=row.feedback,
         evidence_refs=list(row.evidence_refs),
+        evidence_items=resolved,
+        pin_missing=bool(row.evidence_refs and not row.evidence_pins),
         invalidated_reason=row.invalidated_reason,
         degraded=row.degraded,
         degrade_reason=row.degrade_reason,
@@ -108,9 +113,8 @@ def list_evaluations(
             include_invalidated=include_invalidated,
             limit=limit,
         )
-    return EvaluationListResponse(
-        items=[_evaluation_view(row) for row in rows], total=len(rows)
-    )
+        items = [_evaluation_view(conn, row) for row in rows]
+    return EvaluationListResponse(items=items, total=len(rows))
 
 
 @router.get("/{evaluation_id}", response_model=EvaluationView)
@@ -123,9 +127,10 @@ def get_evaluation(
             row = service.get_for_teacher(
                 conn, evaluation_id, principal.user_id
             )
+            view = _evaluation_view(conn, row)
         except EvaluationError as exc:
             raise _api_error(exc) from exc
-    return _evaluation_view(row)
+    return view
 
 
 @router.post("/{evaluation_id}/confirm", response_model=EvaluationView)
@@ -145,10 +150,11 @@ def confirm_evaluation(
                 feedback=body.feedback,
             )
             conn.commit()
+            view = _evaluation_view(conn, row)
         except EvaluationError as exc:
             conn.rollback()
             raise _api_error(exc) from exc
-    return _evaluation_view(row)
+    return view
 
 
 @router.post("/{evaluation_id}/reject", response_model=EvaluationDraftResponse)
@@ -168,6 +174,7 @@ def reject_evaluation(
                 reason=body.reason.strip(),
             )
             conn.commit()
+            evaluation_view = _evaluation_view(conn, outcome.evaluation)
         except EvaluationError as exc:
             conn.rollback()
             raise _api_error(exc) from exc
@@ -177,7 +184,7 @@ def reject_evaluation(
         else _unknown_breaker_view(evaluation_id)
     )
     return EvaluationDraftResponse(
-        evaluation=_evaluation_view(outcome.evaluation),
+        evaluation=evaluation_view,
         breaker=breaker_view,
         invalid_refs=list(outcome.invalid_refs),
     )
@@ -232,11 +239,12 @@ def generate_evaluation_draft(
                 feedback=body.feedback,
             )
             conn.commit()
+            evaluation_view = _evaluation_view(conn, outcome.evaluation)
         except EvaluationError as exc:
             conn.rollback()
             raise _api_error(exc) from exc
     return EvaluationDraftResponse(
-        evaluation=_evaluation_view(outcome.evaluation),
+        evaluation=evaluation_view,
         breaker=(
             _breaker_view(outcome.breaker)
             if outcome.breaker is not None
@@ -254,6 +262,7 @@ def get_student_evaluation(
     with closing(get_connection()) as conn:
         try:
             row = service.get_for_student(conn, turn_id, principal.user_id)
+            view = _evaluation_view(conn, row)
         except EvaluationError as exc:
             raise _api_error(exc) from exc
-    return _evaluation_view(row)
+    return view

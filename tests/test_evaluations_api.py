@@ -9,6 +9,7 @@ from api.auth.models import Principal, Role
 from api.errors import ApiError
 from api.routes.evaluations import (
     confirm_evaluation,
+    get_evaluation,
     evaluations_summary,
     generate_evaluation_draft,
     get_student_evaluation,
@@ -191,6 +192,46 @@ def test_draft_pins_evidence_identity_before_catalog_shifts(db):
         assert legacy_pin_missing is True
     finally:
         conn.close()
+
+
+def test_teacher_evaluation_response_resolves_submission_and_marks_legacy_pin(
+    db,
+) -> None:
+    conn = api_db.get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        submission = record_submission(
+            conn,
+            turn_id="turn-1",
+            student_id=STUDENT.user_id,
+            content="先列出已知条件，再推导函数关系。",
+            node_ref="n-1",
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    response = _draft(evidence_refs=["E1"])
+    item = response.evaluation.evidence_items[0]
+    assert item.kind == "submission"
+    assert item.ref_id == submission.submission_id
+    assert item.content == submission.content
+    assert response.evaluation.pin_missing is False
+
+    conn = api_db.get_connection()
+    try:
+        conn.execute(
+            "UPDATE evaluations SET evidence_pins = '[]' WHERE evaluation_id = ?",
+            (response.evaluation.evaluation_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    legacy = get_evaluation(response.evaluation.evaluation_id, principal=TEACHER)
+    assert legacy.evidence_refs == ["E1"]
+    assert legacy.evidence_items == []
+    assert legacy.pin_missing is True
 
 
 def test_forged_ref_invalidates_whole_draft_and_opens_breaker(db):
