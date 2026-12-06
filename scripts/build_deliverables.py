@@ -104,7 +104,7 @@ box(
     [
         "统一鉴权：principal + 班级 scope",
         "越权与不存在同码 404",
-        "契约三处一致：63 op / 52 path",
+        "契约三处一致：66 op / 53 path",
     ],
     (42, 157, 143),
     (42, 157, 143),
@@ -137,7 +137,7 @@ box(
     "计划治理",
     [
         "DAG 校验：环 / 白名单 / 依赖",
-        "版本：diff / rollback / 重建（未开始）",
+        "证据化建议：pin → checkpoint",
         "教师放行：POST /plan/approve",
     ],
     (11, 31, 58),
@@ -169,7 +169,7 @@ box(
     400,
     220,
     "评价可信",
-    ["证据目录 E1..En", "伪造引用 → 熔断 OPEN", "降级批改 + 终审留痕"],
+    ["证据目录 + 持久 pin", "伪造引用 → 熔断 OPEN", "降级批改 + 终审 + 修订链"],
     (180, 60, 40),
     (180, 60, 40),
     tf,
@@ -181,7 +181,7 @@ box(
     400,
     220,
     "学情与路径（advisory）",
-    ["前测 / 摘要 / 趋势", "路径建议只建议，不改执行", "知识地图 / 班级矩阵"],
+    ["前测 / 摘要 / 趋势", "路径建议：教师批准后落地", "知识地图 / 班级矩阵"],
     (91, 102, 119),
     (91, 102, 119),
     tf,
@@ -392,7 +392,7 @@ textbox(
     5.85,
     11.5,
     0.5,
-    "2026-12-04 · 本地 docker compose 可复现 · 853 passed / 63 op / 52 path",
+    "2026-12-06 · 本地 docker compose 可复现 · 893 passed / 66 op / 53 path",
     14,
     False,
     RGBColor(0xA8, 0xB8, 0xCC),
@@ -467,11 +467,12 @@ bullets(
     0.7,
     3.2,
     6.0,
-    2.2,
+    2.55,
     [
         "默认行为不变：不勾选放行的回合仍是生成即 READY；放行是可选开关",
         "放行只能由教师端点触发；学生只能驳回并留言，AI 没有放行工具",
         "放行时才应用待生效版本并首次展开执行图；已开始回合不重建",
+        "证据闭环：批改 pin 原文 → 学生修订 → 建议引用提交 → 教师批准后新版本落地（checkpoint 保留主线）",
     ],
     16,
 )
@@ -550,6 +551,7 @@ bullets(
         "引用不存在/越权的证据 → 校验失败 → 熔断 OPEN，不硬评",
         "熔断期间走降级批改（规则分），保留终审与申诉入口",
         "每一次改判/熔断/降级都写成事件，时间轴可回放",
+        "批改落库带稳定证据 pin；学生修订保留版本，不覆盖原文",
     ],
     17,
 )
@@ -594,8 +596,8 @@ bullets(
     4.8,
     2.6,
     [
-        "853 passed（全量）",
-        "63 operation / 52 path",
+        "893 passed（全量）",
+        "66 operation / 53 path",
         "业务文件快照零漂移",
         "演示脚本从干净库退出码 0",
     ],
@@ -613,7 +615,7 @@ rows = [
         "勾选放行 → 生成 → 待确认 → 驳回 → 教师代改 → 放行 → 3 步",
     ),
     ("0:50–1:25", "提示闸门", "两级提示 → 强制思考 → 第三级；提示过三道闸"),
-    ("1:25–2:05", "证据熔断", "E1→E9 → 熔断 OPEN → 降级批改 → 终审 60"),
+    ("1:25–2:05", "证据熔断", "E1→E9 → 熔断 → 降级批改 → 终审 60 → 修订 v2"),
     ("2:05–2:40", "时间轴回放", "版本 diff + target_seq 回放，状态一致"),
 ]
 for i, (t, a, b) in enumerate(rows):
@@ -628,7 +630,7 @@ textbox(
     6.5,
     12,
     0.5,
-    "演示前先跑 scripts/demo_gate_walkthrough.py；看到 ✅ 再录。",
+    "演示前先跑 demo_gate_walkthrough.py（门禁）与 evidence_loop_walkthrough.py（证据闭环）；看到 ✅ 再录。",
     14,
     False,
     ORANGE,
@@ -639,9 +641,9 @@ notes(s, "这页就是录屏脚本；提醒自己不要现场赌模型。")
 s = prs.slides.add_slide(blank)
 header(s, "08 / 证据", "每个数字都能用一条命令复算")
 metrics = [
-    ("853", "passed", "pytest -q"),
-    ("63", "operation", "grep operationId"),
-    ("52", "path", "grep '^  /'"),
+    ("893", "passed", "pytest -q"),
+    ("66", "operation", "grep operationId"),
+    ("53", "path", "grep '^  /'"),
     ("16", "事件类型", "scheduler/enums.py"),
     ("50.0%", "批改命中", "离线 24 份样本"),
     ("7.1ms", "热力图 p95", "metrics_report"),
@@ -659,7 +661,7 @@ textbox(
     5.75,
     12,
     0.6,
-    "纪律：不手填数字；未实测写“未实测”；真实基线 20 样本已跑（首字 p50 882ms）。",
+    "纪律：不手填数字；未实测写“未实测”；真实基线 20 样本已跑（p50 882ms）；修订链可回放。",
     16,
     True,
     ORANGE,
@@ -681,7 +683,7 @@ bullets(
     [
         "初赛：本地 docker compose；不接云、不伪造云截图",
         "决赛：RDS / Redis / 华为云 MaaS / 对象存储；方言隔离已就绪，只换连接串与实现类",
-        "下一步：路径调整闭环、CI 远端验证",
+        "下一步：跨回合档案、CI 远端验证",
     ],
     17,
 )
@@ -694,7 +696,7 @@ bullets(
     4.8,
     2.5,
     [
-        "路径建议只建议，不改执行图",
+        "路径建议不自动改执行图，须教师批准",
         "步骤级 gate 未做，也不假装做了",
         "熔断是规则触发，不是模型自省",
         "真实基线样本不足时标注未实测",
@@ -827,7 +829,7 @@ title = doc.add_heading(level=0)
 r = title.add_run("ScaffoldTutor：AI 教学过程的可靠性层")
 dset(r, 24, True, DRGB(0x0B, 0x1F, 0x3A))
 para(
-    "提交材料 · 初赛 · 2026-12-04 · 本地 docker compose 可复现",
+    "提交材料 · 初赛 · 2026-12-06 · 本地 docker compose 可复现",
     10,
     False,
     DRGB(0x5B, 0x66, 0x77),
@@ -847,7 +849,7 @@ table(
     [
         [
             "计划治理",
-            "DAG 三层校验（环 / 白名单 / 依赖）；计划级人工放行可选开启，生成后停在 PENDING_GATE；学生可驳回留言，教师可代改后放行；放行时才展开执行图；版本可 diff / rollback",
+            "DAG 三层校验（环 / 白名单 / 依赖）；计划级人工放行可选开启，生成后停 PENDING_GATE；学生可驳回留言，教师可代改后放行；放行时才展开执行图；建议引用提交 pin，教师批准后生成新版本，checkpoint 保留主线",
             "plan/validator.py（13 错误码）、scheduler/transitions.py（TR_13/TR_14）、POST /api/turns/{id}/plan/approve、tests/test_plan_approval.py",
         ],
         [
@@ -857,21 +859,32 @@ table(
         ],
         [
             "评价可信",
-            "提交物进证据目录（E 编号）；批改草稿必须引用真实证据；伪造/越权引用触发熔断 OPEN，转降级规则分；终审与改判留痕",
+            "提交物进证据目录（E 编号）并持久 pin 原文；批改草稿必须引用真实证据；伪造/越权引用触发熔断 OPEN，转降级规则分；终审、改判与修订链留痕",
             "evaluations/evidence.py、evaluations/breaker.py、scheduler 事件表",
         ],
     ],
     [2.6, 8.4, 4.6],
 )
 
-h("三、关键指标（均可复算）")
+h("三、证据闭环（本轮增量）")
+para(
+    "批改不是“看过就算了”：提交物原文与批改结论同事务 pin 成稳定引用，学生可修订、旧版本保留，教师能看到“第几版、改了什么”。"
+)
+para(
+    "路径建议不再只是标签：建议必须引用某次提交的证据，教师批准后生成新的计划版本；未开始的回合重建执行图，checkpoint 节点保留为主线，已开始的回合不打断。"
+)
+para(
+    "整条链可回放：提交 → 批改 → 修订 → 建议 → 批准 → 继续，全部落在事件表与版本表，脚本 scripts/evidence_loop_walkthrough.py 从干净库走通。"
+)
+
+h("四、关键指标（均可复算）")
 table(
     ["指标", "值", "复算方式"],
     [
-        ["自动化测试", "853 passed", "pytest -q -p no:cacheprovider"],
+        ["自动化测试", "893 passed", "pytest -q -p no:cacheprovider"],
         [
             "接口契约",
-            "63 operation / 52 path",
+            "66 operation / 53 path",
             "grep -c operationId；grep -c '^  /' api-contract.yaml",
         ],
         ["事件类型", "16 类", "scheduler/enums.py"],
@@ -899,7 +912,7 @@ table(
     [3.6, 6.6, 5.4],
 )
 
-h("四、技术实现")
+h("五、技术实现")
 para(
     "后端：Python 3.13 + FastAPI + Pydantic v2 + 原生 sqlite3；显式迁移表 + 补列升级；契约三处一致（路由 / response_model / api-contract.yaml）。"
 )
@@ -911,7 +924,7 @@ para(
     "部署：deploy/docker-compose.yml（web 8080，backend 内部 8000，data/logs volume）；换 RDS/Redis 只改连接串与实现类，方言隔离已就绪。"
 )
 
-h("五、可复现")
+h("六、可复现")
 para(
     "1）一键演示脚本：scripts/demo_walkthrough.py（全链路，含门禁）与 scripts/demo_gate_walkthrough.py（门禁主链），从干净库走真实 HTTP，退出码 0。"
 )
@@ -919,12 +932,15 @@ para(
     "2）截图与录屏：见 docs/DELIVERY-RUNBOOK.md；纪律是只用干净库 + 真实 API，模型不可用时走资料模式并明说。"
 )
 para(
-    "3）边界：初赛不上云；路径建议只建议、不改执行图；步骤级 gate 未做；真实基线样本不足时标注未实测。"
+    "3）证据闭环脚本：scripts/evidence_loop_walkthrough.py，提交→批改→修订→路径建议→教师批准→继续，退出码 0。"
+)
+para(
+    "4）边界：初赛不上云；路径建议不自动改执行图，须教师批准；步骤级 gate 未做；真实基线样本不足时标注未实测。"
 )
 
-h("六、下一步")
+h("七、下一步")
 para(
-    "决赛：华为云 RDS / Redis / MaaS / 对象存储与云上部署；补路径调整闭环、CI 远端验证。"
+    "决赛：华为云 RDS / Redis / MaaS / 对象存储与云上部署；补跨回合档案、CI 远端验证。"
 )
 
 doc.save(ROOT / "docs" / "submission.docx")
