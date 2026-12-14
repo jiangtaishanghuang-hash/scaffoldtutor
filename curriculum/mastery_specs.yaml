@@ -27,3 +27,100 @@ specs:
         keywords: [配方, 顶点, 对称轴, 完全平方]
         min_keywords: 2
     pass_rule: all
+  plc-1:
+    title: PLC 基础与正反转控制项目导入
+    criteria:
+      - id: c1
+        type: choice
+        prompt: PLC 输出模块通常用来驱动下列哪一类负载？
+        options:
+          A: 接触器线圈
+          B: 三相电源进线
+          C: 接地保护线
+          D: 急停按钮
+        answer: A
+      - id: c2
+        type: fill
+        prompt: 正反转控制中，防止两个接触器同时得电的关键措施叫____。
+        answer:
+          - 互锁
+          - 电气互锁
+      - id: c3
+        type: explain
+        prompt: 用自己的话解释：为什么正反转两个接触器不能同时闭合？
+        keywords: [短路, 互锁, 同时, 电源]
+        min_keywords: 2
+    pass_rule: all
+  plc-2:
+    title: 正反转主电路与电气互锁原理
+    criteria:
+      - id: c1
+        type: choice
+        prompt: 电气互锁通常把对方接触器的什么触点串入本方线圈回路？
+        options:
+          A: 常开触点
+          B: 常闭触点
+          C: 主触点
+          D: 热继电器
+        answer: B
+      - id: c2
+        type: fill
+        prompt: 两个接触器同时得电会造成电源____。
+        answer:
+          - 短路
+          - 相间短路
+      - id: c3
+        type: explain
+        prompt: 用自己的话解释：主电路里的电气互锁和梯形图里的软件互锁各自防什么？
+        keywords: [互锁, 短路, 接触器, 同时]
+        min_keywords: 2
+    pass_rule: all
+  plc-3:
+    title: PLC 正反转控制梯形图编程
+    criteria:
+      - id: c1
+        type: choice
+        prompt: 梯形图中，正转输出线圈通常接到哪个输出点？
+        options:
+          A: Q0.0
+          B: I0.0
+          C: M0.0
+          D: T0
+        answer: A
+      - id: c2
+        type: fill
+        prompt: 梯形图里用正转按钮的常闭触点串在反转回路中，这种互锁叫____互锁。
+        answer:
+          - 软件
+          - 程序
+      - id: c3
+        type: explain
+        prompt: 用自己的话解释：为什么梯形图里既要按钮互锁，又要输出互锁？
+        keywords: [互锁, 按钮, 输出, 误动作]
+        min_keywords: 2
+    pass_rule: all
+  plc-4:
+    title: 正反转程序调试与项目验收
+    criteria:
+      - id: c1
+        type: choice
+        prompt: 通电调试前，首先应该做什么？
+        options:
+          A: 直接按启动按钮
+          B: 断电验电并检查接线
+          C: 拆除互锁
+          D: 短接热继电器
+        answer: B
+      - id: c2
+        type: fill
+        prompt: 项目验收时，除了运行结果，还要提交可追溯的____。
+        answer:
+          - 证据
+          - 学习证据
+      - id: c3
+        type: explain
+        prompt: 用自己的话解释：为什么调试记录要写“先断电量线，再通电试车”？
+        keywords: [断电, 验电, 安全, 调试]
+        min_keywords: 2
+    pass_rule: all
+
