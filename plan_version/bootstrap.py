@@ -71,6 +71,32 @@ def bootstrap_initial_version(
         )
     pointer = None if turn["plan_version"] is None else int(turn["plan_version"])
     if existing or pointer is not None:
+        # 教师驳回后回合回到 DRAFT，学生重新生成会再次进入 PENDING_GATE。
+        # 此时旧的 applied 版本仍在，必须登记一个新的 pending 版本，否则
+        # 放行会继续使用旧计划（v1），重生成等于没发生。
+        if existing and str(turn["status"]) == "PENDING_GATE":
+            version = store.next_version(conn, turn_id)
+            plan_content, content_state = _encode(payload)
+            store.mark_superseded(conn, turn_id, version)
+            store.insert_version(
+                conn,
+                turn_id=turn_id,
+                version=version,
+                status=PlanVersionStatus.PENDING,
+                source=PlanVersionSource.DIRECT,
+                plan_content=plan_content,
+                content_state=content_state,
+                reason="regenerated after plan gate rejection",
+                created_by="system",
+                created_at=_utc_now(),
+            )
+            return ApplyOutcome(
+                turn_id=turn_id,
+                applied=False,
+                version=version,
+                previous_version=pointer,
+                reason=ApplyReason.ALREADY_APPLIED,
+            )
         return ApplyOutcome(
             turn_id=turn_id,
             applied=False,

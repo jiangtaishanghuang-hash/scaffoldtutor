@@ -129,10 +129,11 @@ function toAssessment(dto: AssessmentDto): Assessment {
   }
 }
 
-export async function fetchAssessmentForm(): Promise<HttpResult<AssessmentForm>> {
+export async function fetchAssessmentForm(turnId?: string): Promise<HttpResult<AssessmentForm>> {
+  const query = turnId ? `?turn_id=${encodeURIComponent(turnId)}` : ''
   const result = await request<AssessmentFormDto>({
     method: 'GET',
-    path: '/api/path/assessment'
+    path: `/api/path/assessment${query}`
   })
   if (!result.ok || !result.data) {
     const code = result.error?.code ?? 'UNKNOWN'

@@ -1,0 +1,1100 @@
+/*
+ * 教师端 Element UI 风格样式（1440×900 基线）。
+ * 规则：侧栏 200 白底 / 内容区 #F0F2F5 / 卡片 8 圆角 + #EBEEF5 边框 + 20 内边距；
+ * 主色 #2878E5；表格行高 48、表头 #FAFAFA；按钮 32 高 4 圆角。不引第三方组件库。
+ */
+
+/* ---------- 外框 ---------- */
+.tch-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--st-bg-teacher);
+  color: var(--st-text-primary);
+}
+.tch-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 200px;
+  height: 100vh;
+  background: var(--st-bg-card);
+  border-right: 1px solid var(--st-border-lighter);
+}
+.tch-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--st-border-lighter);
+}
+.tch-brand__mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--st-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.tch-brand__name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--st-text-primary);
+}
+.tch-brand__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--st-text-secondary);
+}
+.tch-menu {
+  flex: 1;
+  margin: 0;
+  padding: 10px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+.tch-menu__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 4px;
+  color: var(--st-text-regular);
+  font-size: 14px;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+/* 当前模块的左侧指示条：用 scaleY 展开，切换模块时是"长出来"而不是闪现。 */
+.tch-menu__link::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  content: '';
+  border-radius: 0 2px 2px 0;
+  background: var(--st-primary);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform var(--st-duration-base) var(--st-ease-decelerate);
+}
+.tch-menu__link--active::before {
+  transform: scaleY(1);
+}
+.tch-menu__link:hover {
+  background: var(--st-bg-hover);
+  color: var(--st-text-primary);
+}
+.tch-menu__link--active,
+.tch-menu__link--active:hover {
+  background: var(--st-primary-light);
+  color: var(--st-primary);
+  font-weight: 500;
+}
+.tch-menu__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+.tch-sidebar__foot {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--st-border-lighter);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--st-text-secondary);
+}
+.tch-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- 顶栏 ---------- */
+.tch-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  padding: 0 20px;
+  background: var(--st-bg-card);
+  border-bottom: 1px solid var(--st-border-lighter);
+}
+.tch-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--st-text-secondary);
+}
+.tch-crumb__sep {
+  color: var(--st-text-placeholder);
+}
+.tch-crumb__current {
+  overflow: hidden;
+  color: var(--st-text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tch-header__right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+}
+.tch-header__bell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--st-text-regular);
+  font-size: 16px;
+  cursor: pointer;
+}
+.tch-header__bell:hover {
+  background: var(--st-bg-hover);
+}
+.tch-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid #fff;
+  border-radius: 8px;
+  background: var(--st-danger);
+  color: #fff;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+.tch-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--st-text-regular);
+  font-size: 13px;
+  cursor: pointer;
+}
+.tch-user:hover {
+  background: var(--st-bg-hover);
+}
+.tch-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--st-primary-light);
+  color: var(--st-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tch-avatar--sm {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+/* ---------- 页面切换（TeacherEntry 内） ---------- */
+.tch-page-enter-active {
+  transition:
+    opacity 220ms var(--st-ease-decelerate),
+    transform 220ms var(--st-ease-decelerate);
+}
+.tch-page-leave-active {
+  transition:
+    opacity 100ms var(--st-ease-accelerate),
+    transform 100ms var(--st-ease-accelerate);
+}
+.tch-page-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.tch-page-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* ---------- 内容区 ---------- */
+.tch-content {
+  width: 100%;
+  max-width: var(--st-content-max);
+  margin: 0 auto;
+  padding: 20px;
+}
+.tch-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.tch-page-head__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--st-text-primary);
+}
+.tch-page-head__desc {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--st-text-secondary);
+}
+.tch-page-head__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 卡片 ---------- */
+.tch-card {
+  padding: 20px;
+  background: var(--st-bg-card);
+  border: 1px solid var(--st-border-lighter);
+  border-radius: var(--st-radius-teacher);
+}
+.tch-card--tight {
+  padding: 16px;
+}
+.tch-card--flush {
+  padding: 0;
+}
+.tch-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.tch-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--st-text-primary);
+}
+.tch-card__extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--st-text-secondary);
+}
+.tch-card__desc {
+  margin: -8px 0 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--st-text-secondary);
+}
+
+/* ---------- 布局网格 ---------- */
+.tch-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.tch-stat {
+  padding: 20px;
+  background: var(--st-bg-card);
+  border: 1px solid var(--st-border-lighter);
+  border-radius: var(--st-radius-teacher);
+  animation: st-rise-in var(--st-duration-slow) var(--st-ease-decelerate) both;
+}
+/* 先总览后明细：40ms 级联，第 4 张最晚 120ms 起步。 */
+.tch-stats > .tch-stat:nth-child(2) {
+  animation-delay: var(--st-stagger);
+}
+.tch-stats > .tch-stat:nth-child(3) {
+  animation-delay: calc(var(--st-stagger) * 2);
+}
+.tch-stats > .tch-stat:nth-child(4) {
+  animation-delay: calc(var(--st-stagger) * 3);
+}
+.tch-stat__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--st-text-secondary);
+}
+.tch-stat__value {
+  margin: 10px 0 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--st-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.tch-stat__foot {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--st-text-secondary);
+}
+.tch-stat__trend--up {
+  color: var(--st-success);
+}
+.tch-stat__trend--down {
+  color: var(--st-danger);
+}
+.tch-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.tch-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.tch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tch-todo-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* ---------- 筛选条 ---------- */
+.tch-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.tch-filter__label {
+  font-size: 13px;
+  color: var(--st-text-regular);
+}
+.tch-filter__grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- 表单控件 ---------- */
+.tch-input,
+.tch-select,
+.tch-textarea {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--st-border-base);
+  border-radius: var(--st-radius-teacher-sm);
+  background: #fff;
+  color: var(--st-text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 30px;
+}
+.tch-input::placeholder,
+.tch-textarea::placeholder {
+  color: var(--st-text-placeholder);
+}
+.tch-input:focus,
+.tch-select:focus,
+.tch-textarea:focus {
+  border-color: var(--st-primary);
+  outline: none;
+}
+.tch-textarea {
+  height: auto;
+  min-height: 88px;
+  padding: 8px 10px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.tch-input--wide {
+  min-width: 240px;
+}
+.tch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--st-text-regular);
+}
+.tch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--st-text-regular);
+  cursor: pointer;
+}
+.tch-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--st-primary);
+}
+
+/* ---------- 按钮 ---------- */
+.tch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--st-border-base);
+  border-radius: var(--st-radius-teacher-sm);
+  background: #fff;
+  color: var(--st-text-regular);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--st-duration-fast) var(--st-ease-standard),
+    border-color var(--st-duration-fast) var(--st-ease-standard),
+    background var(--st-duration-fast) var(--st-ease-standard),
+    transform var(--st-duration-fast) var(--st-ease-standard);
+}
+.tch-btn:hover {
+  border-color: var(--st-primary);
+  background: var(--st-primary-light);
+  color: var(--st-primary);
+}
+.tch-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.tch-btn--primary {
+  border-color: var(--st-primary);
+  background: var(--st-primary);
+  color: #fff;
+}
+.tch-btn--primary:hover {
+  border-color: #66b1ff;
+  background: #66b1ff;
+  color: #fff;
+}
+.tch-btn--danger {
+  border-color: var(--st-danger);
+  color: var(--st-danger);
+}
+.tch-btn--danger:hover {
+  background: var(--st-danger-light);
+  color: var(--st-danger);
+}
+.tch-btn--text {
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--st-primary);
+  font-weight: 400;
+}
+.tch-btn--text:hover {
+  background: transparent;
+  color: var(--st-primary-dark);
+  text-decoration: underline;
+}
+.tch-btn--danger-text {
+  color: var(--st-danger);
+}
+.tch-btn--danger-text:hover {
+  background: var(--st-danger-light);
+  color: var(--st-danger);
+  text-decoration: none;
+}
+.tch-btn:disabled {
+  border-color: var(--st-border-light);
+  background: #f5f7fa;
+  color: var(--st-text-placeholder);
+  cursor: not-allowed;
+}
+.tch-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* ---------- 页签 ---------- */
+.tch-tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--st-border-lighter);
+}
+.tch-tab {
+  position: relative;
+  padding: 10px 0;
+  border: none;
+  background: transparent;
+  color: var(--st-text-regular);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--st-duration-fast) var(--st-ease-standard);
+}
+/* 下划线常驻、只改 scaleX：切换页签时是滑动而不是突然出现。 */
+.tch-tab::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  content: '';
+  background: var(--st-primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--st-duration-base) var(--st-ease-standard);
+}
+.tch-tab:hover {
+  color: var(--st-primary);
+}
+.tch-tab--active {
+  color: var(--st-primary);
+  font-weight: 500;
+}
+.tch-tab--active::after {
+  transform: scaleX(1);
+}
+.tch-tab__count {
+  margin-left: 4px;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ---------- 表格 ---------- */
+.tch-table-wrap {
+  overflow-x: auto;
+}
+.tch-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tch-table th {
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--st-border-lighter);
+  background: #fafafa;
+  color: var(--st-text-regular);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.tch-table td {
+  height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--st-border-lighter);
+  color: var(--st-text-regular);
+  vertical-align: middle;
+}
+.tch-table tbody tr:hover td {
+  background: #fafafa;
+}
+.tch-table tbody td {
+  transition: background-color var(--st-duration-fast) var(--st-ease-standard);
+}
+
+/* 表格逐行入场：切页签 / 翻页 / 首次加载时重放一次（tbody 上绑 key）。
+   tr 只做 opacity，位移在部分浏览器对 table-row 无效，会优雅降级。 */
+@keyframes st-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.tch-table--stagger tbody tr {
+  animation: st-row-in var(--st-duration-base) var(--st-ease-decelerate) both;
+}
+.tch-table--stagger tbody tr:nth-child(2) {
+  animation-delay: 24ms;
+}
+.tch-table--stagger tbody tr:nth-child(3) {
+  animation-delay: 48ms;
+}
+.tch-table--stagger tbody tr:nth-child(4) {
+  animation-delay: 72ms;
+}
+.tch-table--stagger tbody tr:nth-child(5) {
+  animation-delay: 96ms;
+}
+.tch-table--stagger tbody tr:nth-child(6) {
+  animation-delay: 120ms;
+}
+.tch-table--stagger tbody tr:nth-child(7) {
+  animation-delay: 144ms;
+}
+.tch-table--stagger tbody tr:nth-child(8) {
+  animation-delay: 168ms;
+}
+
+/* 放行/确认成功的行反馈：绿底 600ms 淡出一次，不循环、不回填。 */
+@keyframes st-row-flash {
+  from {
+    background-color: var(--st-success-light);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.tch-table tbody tr.tch-row--flash > td {
+  animation: st-row-flash 600ms var(--st-ease-standard);
+}
+/* 待办页签里刚处理完的行先淡出，再随刷新消失，避免"点完就没了"。 */
+.tch-table tbody tr.tch-row--leaving {
+  opacity: 0;
+  transition: opacity 180ms var(--st-ease-accelerate);
+}
+.tch-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.tch-table__title {
+  color: var(--st-text-primary);
+  font-weight: 500;
+}
+.tch-table__muted {
+  color: var(--st-text-secondary);
+}
+.tch-table__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.tch-table__num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 标签 ---------- */
+.tch-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tch-tag--blue {
+  border-color: #d9ecff;
+  background: var(--st-primary-light);
+  color: var(--st-primary);
+}
+.tch-tag--green {
+  border-color: #e1f3d8;
+  background: var(--st-success-light);
+  color: var(--st-success);
+}
+.tch-tag--orange {
+  border-color: #faecd8;
+  background: var(--st-warning-light);
+  color: var(--st-warning);
+}
+.tch-tag--red {
+  border-color: #fde2e2;
+  background: var(--st-danger-light);
+  color: var(--st-danger);
+}
+.tch-tag--gray {
+  border-color: var(--st-border-lighter);
+  background: var(--st-info-light);
+  color: var(--st-info);
+}
+.tch-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  vertical-align: 1px;
+}
+
+/* ---------- 抽屉 / 弹窗 ---------- */
+/* 开合由 <Transition name="drawer-veil|drawer-panel"> 驱动：
+   遮罩 180ms 淡入 / 160ms 淡出，抽屉 280ms 减速滑入 / 200ms 加速滑出。
+   时长同时传给 <Transition :duration>，避免 Vue 直接摘 DOM 导致关不干净。 */
+.tch-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.35);
+}
+.drawer-veil-enter-active {
+  transition: opacity var(--st-duration-base) var(--st-ease-standard);
+}
+.drawer-veil-leave-active {
+  transition: opacity 160ms var(--st-ease-accelerate);
+}
+.drawer-veil-enter-from,
+.drawer-veil-leave-to {
+  opacity: 0;
+}
+.tch-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: 480px;
+  max-width: 92vw;
+  background: #fff;
+  box-shadow: var(--st-shadow-float);
+}
+.drawer-panel-enter-active {
+  transition: transform var(--st-duration-slow) var(--st-ease-decelerate);
+}
+.drawer-panel-leave-active {
+  transition: transform 200ms var(--st-ease-accelerate);
+}
+.drawer-panel-enter-from,
+.drawer-panel-leave-to {
+  transform: translateX(100%);
+}
+.tch-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--st-border-lighter);
+}
+.tch-drawer__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--st-text-primary);
+}
+.tch-drawer__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--st-text-secondary);
+  font-size: 16px;
+  cursor: pointer;
+}
+.tch-drawer__close:hover {
+  background: var(--st-bg-hover);
+  color: var(--st-text-primary);
+}
+.tch-drawer__body {
+  flex: 1;
+  padding: 20px;
+  overflow-y: auto;
+}
+.tch-drawer__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--st-border-lighter);
+}
+.tch-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 41;
+  width: 480px;
+  max-width: 92vw;
+  padding: 20px;
+  border-radius: var(--st-radius-teacher);
+  background: #fff;
+  box-shadow: var(--st-shadow-float);
+  transform: translate(-50%, -50%);
+  animation: st-dialog-in var(--st-duration-base) var(--st-ease-decelerate) both;
+}
+
+/* ---------- 提示条 ---------- */
+.tch-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #faecd8;
+  border-radius: var(--st-radius-teacher-sm);
+  background: var(--st-warning-light);
+  color: var(--st-warning);
+  font-size: 13px;
+  line-height: 1.6;
+  animation: st-rise-in var(--st-duration-slow) var(--st-ease-decelerate) both;
+}
+.tch-alert--danger {
+  border-color: #fde2e2;
+  background: var(--st-danger-light);
+  color: var(--st-danger);
+}
+.tch-alert--info {
+  border-color: #d9ecff;
+  background: var(--st-primary-light);
+  color: var(--st-primary);
+}
+
+/* ---------- 空状态 / 加载 ---------- */
+.tch-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--st-text-secondary);
+  font-size: 13px;
+}
+.tch-empty__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--st-text-regular);
+}
+.tch-empty__desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.tch-empty__art {
+  width: 148px;
+  height: auto;
+  margin-bottom: 4px;
+}
+.tch-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 0;
+  color: var(--st-text-secondary);
+  font-size: 13px;
+}
+
+/* ---------- 工作台待办 ---------- */
+.tch-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--st-border-lighter);
+  border-radius: 4px;
+  transition: background-color var(--st-duration-fast) var(--st-ease-standard);
+}
+.tch-todo:hover {
+  background: var(--st-bg-hover);
+}
+.tch-todo:last-child {
+  border-bottom: none;
+}
+.tch-todo__main {
+  flex: 1;
+  min-width: 0;
+}
+.tch-todo__title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--st-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tch-todo__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--st-text-secondary);
+}
+
+/* ---------- 班级卡墙（T02） ---------- */
+.tch-class-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.tch-class-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--st-border-lighter);
+  border-radius: var(--st-radius-teacher);
+  background: #fff;
+  transition:
+    box-shadow var(--st-duration-fast) var(--st-ease-standard),
+    transform var(--st-duration-fast) var(--st-ease-standard);
+}
+.tch-class-card:hover {
+  box-shadow: var(--st-shadow-card);
+  border-color: #d9ecff;
+}
+.tch-class-card__bar {
+  height: 4px;
+  background: var(--st-primary);
+}
+.tch-class-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.tch-class-card__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--st-text-primary);
+}
+.tch-class-card__meta {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--st-text-secondary);
+}
+.tch-class-card__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tch-class-card__stat {
+  text-align: center;
+}
+.tch-class-card__value {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--st-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.tch-class-card__label {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--st-text-secondary);
+}
+.tch-class-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--st-border-lighter);
+}
+
+/* ---------- 热力格 ---------- */
+.tch-heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tch-heat__cell {
+  width: 22px;
+  height: 18px;
+  border-radius: 3px;
+  background: #f0f2f5;
+  transition: background-color var(--st-duration-slow) var(--st-ease-standard);
+}
+.tch-heat__cell--1 {
+  background: #d9ecff;
+}
+.tch-heat__cell--2 {
+  background: #a0cfff;
+}
+.tch-heat__cell--3 {
+  background: #66b1ff;
+}
+.tch-heat__cell--4 {
+  background: var(--st-primary);
+}
+.tch-heat__cell--empty {
+  background: #fafafa;
+  border: 1px dashed var(--st-border-light);
+}
+
+/* ---------- 分页 ---------- */
+.tch-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 16px;
+  font-size: 13px;
+  color: var(--st-text-regular);
+}
+.tch-page-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--st-border-light);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--st-text-regular);
+  font-size: 12px;
+  cursor: pointer;
+}
+.tch-page-btn:hover {
+  border-color: var(--st-primary);
+  color: var(--st-primary);
+}
+.tch-page-btn--active {
+  border-color: var(--st-primary);
+  background: var(--st-primary);
+  color: #fff;
+}
+.tch-page-btn:disabled {
+  border-color: var(--st-border-lighter);
+  background: #fafafa;
+  color: var(--st-text-placeholder);
+  cursor: not-allowed;
+}

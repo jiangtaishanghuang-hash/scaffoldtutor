@@ -297,6 +297,7 @@ _PAYLOAD_TYPES: dict[TurnEvent, type[_BasePayload]] = {
     TurnEvent.GATE_CREATED: GateCreatedPayload,
     TurnEvent.HINT_SHOWN: HintShownPayload,
     TurnEvent.GATE_REJECTED: GateRejectedPayload,
+    TurnEvent.PLAN_GATE_REJECTED: GateRejectedPayload,
     TurnEvent.STEP_FAILED: StepFailedPayload,
     TurnEvent.EVALUATION_INVALIDATED: EvaluationInvalidatedPayload,
     TurnEvent.HINT_REJECTED: HintRejectedPayload,

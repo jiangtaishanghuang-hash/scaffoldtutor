@@ -21,7 +21,7 @@ from api.schemas import (
     EvaluationsSummaryResponse,
     EvaluationView,
 )
-from evaluations import evidence, service, store
+from evaluations import evidence, model_draft as model_draft_service, service, store
 from evaluations.errors import EvaluationError
 from evaluations.models import BreakerRow, EvaluationRow
 
@@ -226,6 +226,12 @@ def generate_evaluation_draft(
     with closing(get_connection()) as conn:
         if not _owns_class(conn, body.class_id, principal.user_id):
             raise ApiError(404, "CLASS_NOT_FOUND", "class not found")
+        # 模型调用放在写事务之前，避免 SQLite 写锁被 20s 网络等待占住。
+        draft = model_draft_service.try_generate(
+            conn,
+            turn_id=turn_id,
+            proposed_refs=body.evidence_refs,
+        )
         conn.execute("BEGIN IMMEDIATE")
         try:
             outcome = service.generate_draft(
@@ -237,6 +243,7 @@ def generate_evaluation_draft(
                 score=body.score,
                 comment=body.comment,
                 feedback=body.feedback,
+                model_draft=draft,
             )
             conn.commit()
             evaluation_view = _evaluation_view(conn, outcome.evaluation)

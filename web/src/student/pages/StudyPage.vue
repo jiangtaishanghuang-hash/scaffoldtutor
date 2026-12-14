@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { listRecentTurns, type RecentTurn } from '@/stores/recentTurns'
+import EmptyArt from '@/shared/components/EmptyArt.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -26,7 +27,7 @@ function formatTime(iso: string): string {
 }
 
 function openTurn(turnId: string): void {
-  void router.push(`/stream/${encodeURIComponent(turnId)}`)
+  void router.push(`/replay?turn=${encodeURIComponent(turnId)}`)
 }
 
 function startTopic(): void {
@@ -42,146 +43,132 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="page">
-    <div class="page__intro">
-      <h2 class="page__heading">学习</h2>
-      <p class="page__desc">{{ greeting }}</p>
+  <section class="st-page">
+    <header class="st-hero-head">
+      <p class="st-hero-head__eyebrow">学习空间</p>
+      <h1 class="st-hero-head__title">{{ greeting }}</h1>
+      <p class="st-hero-head__meta">
+        {{ recent.length > 0 ? `${recent.length} 条近期学习记录` : '还没有学习记录' }} ·
+        记录仅保存在本机
+      </p>
+    </header>
+
+    <div class="st-sheet">
+      <div class="st-content">
+        <button class="st-btn" type="button" @click="startTopic">开始一个新主题</button>
+
+        <section class="st-card">
+          <div class="st-card__head">
+            <h2 class="st-card__title">最近学习</h2>
+            <span class="st-card__extra">{{ recent.length }} / 5</span>
+          </div>
+
+          <div v-if="recent.length === 0" class="st-empty">
+            <EmptyArt variant="records" />
+            <p class="st-empty__title">还没有学习记录</p>
+            <p class="st-empty__desc">
+              先在任务台写下一个主题，课堂、执行图与评价都会挂在这条记录上。
+            </p>
+          </div>
+
+          <ul v-else class="st-list">
+            <li v-for="item in recent" :key="item.turnId">
+              <button class="st-row study-row" type="button" @click="openTurn(item.turnId)">
+                <span class="study-row__badge">
+                  <van-icon name="bookmark-o" />
+                </span>
+                <span class="st-row__main">
+                  <span class="st-row__title">{{ item.topic }}</span>
+                  <span class="st-row__meta">
+                    <span
+                      class="st-tag"
+                      :class="item.learningMode === 'after_class' ? 'st-tag--success' : 'st-tag--primary'"
+                    >
+                      {{ item.learningMode === 'after_class' ? '课后' : '课上' }}
+                    </span>
+                    <span>{{ formatTime(item.createdAt) }}</span>
+                  </span>
+                </span>
+                <van-icon name="arrow" class="st-row__arrow" />
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section class="st-card">
+          <h2 class="st-card__title study-guide__title">这里的节奏</h2>
+          <ol class="study-guide">
+            <li class="study-guide__item">
+              <span class="study-guide__num">01</span>
+              <span class="st-card__text">
+                卡住时先点提示：方向 → 定位 → 线索。两级之后要先写下自己的思路，才能拿到第三级。
+              </span>
+            </li>
+            <li class="study-guide__item">
+              <span class="study-guide__num">02</span>
+              <span class="st-card__text">
+                勾选人工门禁的计划，要经教师放行才会展开成步骤；未勾选则生成后直接开始。
+              </span>
+            </li>
+            <li class="study-guide__item">
+              <span class="study-guide__num">03</span>
+              <span class="st-card__text">
+                教师的评分在你主动确认之前不会显示，评价与反馈都留在同一个回合里。
+              </span>
+            </li>
+          </ol>
+        </section>
+      </div>
     </div>
-
-    <van-button type="primary" block round class="page__start" @click="startTopic">
-      开始一个新主题
-    </van-button>
-
-    <section class="page__recent">
-      <h3 class="page__subtitle">最近的学习</h3>
-      <p v-if="recent.length === 0" class="page__empty">
-        还没有学习记录。先在任务台写下一个主题，课堂、执行图与评价都会挂在这条记录上。
-      </p>
-      <ul v-else class="page__list">
-        <li
-          v-for="item in recent"
-          :key="item.turnId"
-          class="page__item"
-          @click="openTurn(item.turnId)"
-        >
-          <span class="page__item-topic">{{ item.topic }}</span>
-          <span class="page__item-meta">
-            <span class="page__item-mode">
-              {{ item.learningMode === 'after_class' ? '课后复习' : '课上学习' }}
-            </span>
-            <span class="page__item-time">{{ formatTime(item.createdAt) }}</span>
-          </span>
-        </li>
-      </ul>
-    </section>
-
-    <section class="page__guide">
-      <h3 class="page__subtitle">这里的节奏</h3>
-      <p class="page__guide-line">
-        卡住时先点提示：方向 → 定位 → 线索，两级之后要先写下自己的思路，才能拿到第三级。
-      </p>
-      <p class="page__guide-line">
-        计划要经教师放行才会展开成步骤；教师的评分在你被动确认之前不会显示。
-      </p>
-    </section>
   </section>
 </template>
 
 <style scoped>
-.page {
+.st-hero-head__eyebrow {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.study-row {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.study-row__badge {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 100%;
-  box-sizing: border-box;
-  padding: 16px;
-}
-.page__intro {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.page__heading {
-  margin: 0;
-  font-size: 20px;
-  color: #323233;
-}
-.page__desc {
-  margin: 0;
-  font-size: 14px;
-  color: #969799;
-}
-.page__start {
-  margin-top: 4px;
-}
-.page__recent,
-.page__guide {
-  padding: 14px;
-  border: 1px solid #ebedf0;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
-  background: #fff;
+  background: var(--st-primary-light);
+  color: var(--st-primary);
+  font-size: 20px;
 }
-.page__subtitle {
-  margin: 0 0 10px;
-  font-size: 15px;
-  color: #323233;
+.study-guide__title {
+  margin-bottom: 12px;
 }
-.page__empty {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: #969799;
-}
-.page__list {
+.study-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.page__item {
+.study-guide__item {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px dashed #f2f3f5;
-  cursor: pointer;
 }
-.page__item:last-child {
-  border-bottom: none;
-}
-.page__item-topic {
-  flex: 1;
-  overflow: hidden;
-  font-size: 14px;
-  color: #323233;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.page__item-time {
+.study-guide__num {
   flex: none;
-  font-size: 12px;
-  color: #969799;
-}
-.page__item-meta {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-}
-.page__item-mode {
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: #f0f5ff;
-  color: #2f54eb;
-  font-size: 11px;
-}
-.page__guide-line {
-  margin: 0 0 8px;
+  padding-top: 1px;
+  color: var(--st-primary);
   font-size: 13px;
-  line-height: 1.7;
-  color: #646566;
-}
-.page__guide-line:last-child {
-  margin-bottom: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 </style>

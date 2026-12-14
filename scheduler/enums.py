@@ -14,6 +14,8 @@ class TurnEvent(StrEnum):
     GATE_CREATED = "GATE_CREATED"
     HINT_SHOWN = "HINT_SHOWN"
     GATE_REJECTED = "GATE_REJECTED"
+    # 教师驳回计划级门禁：与步骤闸门驳回不同，它会退回 DRAFT 让学生重生成。
+    PLAN_GATE_REJECTED = "PLAN_GATE_REJECTED"
     STEP_FAILED = "STEP_FAILED"
     EVALUATION_INVALIDATED = "EVALUATION_INVALIDATED"
     # 提示被安全闸拦下：留痕用于计算泄露率（hint_rejected / 总提示）。
@@ -97,6 +99,7 @@ class TransitionCode(StrEnum):
     TR_12 = "TR-12"
     TR_13 = "TR-13"
     TR_14 = "TR-14"
+    TR_15 = "TR-15"
 
 
 class SchedulerErrorCode(StrEnum):

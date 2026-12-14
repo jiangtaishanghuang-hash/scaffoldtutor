@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nodeRefLabel } from '@/utils/labels'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   LEVEL_LABELS,
@@ -26,11 +27,11 @@ const message = ref('')
 const selectedRef = ref<string>('')
 
 const LEVEL_COLORS: Record<MapLevel, string> = {
-  mastered: '#00b578',
-  needs_review: '#ff8f1f',
-  in_progress: '#1677ff',
-  not_started: '#c8c9cc',
-  insufficient: '#ebedf0'
+  mastered: '#67C23A',
+  needs_review: '#E6A23C',
+  in_progress: '#2878E5',
+  not_started: '#C0C4CC',
+  insufficient: '#EBEEF5'
 }
 
 interface PlacedNode extends MapNode {
@@ -196,10 +197,11 @@ watch(
             fill="none"
           />
           <g
-            v-for="node in layout.nodes"
+            v-for="(node, index) in layout.nodes"
             :key="node.nodeRef"
             class="knowledge-map__node"
             :class="{ 'knowledge-map__node--active': node.nodeRef === selectedRef }"
+            :style="{ animationDelay: `${Math.min(index, 10) * 30}ms` }"
             role="button"
             tabindex="0"
             @click="selectNode(node.nodeRef)"
@@ -230,10 +232,9 @@ watch(
         </svg>
       </div>
 
-      <div v-if="selected !== null" class="knowledge-map__detail">
+      <div v-if="selected !== null" :key="selected.nodeRef" class="knowledge-map__detail">
         <p class="knowledge-map__detail-title">
-          {{ selected.title }}
-          <span class="knowledge-map__ref">{{ selected.nodeRef }}</span>
+          {{ selected.title || nodeRefLabel(selected.nodeRef) }}
         </p>
         <p class="knowledge-map__detail-line">
           状态：{{ LEVEL_LABELS[selected.level] }} · {{ prerequisiteText(selected) }}
@@ -254,7 +255,7 @@ watch(
 .knowledge-map {
   margin-top: 16px;
   padding: 14px;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--st-border-lighter);
   border-radius: 12px;
   background: #fff;
 }
@@ -267,20 +268,20 @@ watch(
 
 .knowledge-map__desc {
   margin: 0 0 10px;
-  color: #646566;
+  color: var(--st-text-regular);
   font-size: 13px;
   line-height: 1.6;
 }
 
 .knowledge-map__hint {
   margin: 0;
-  color: #969799;
+  color: var(--st-text-secondary);
   font-size: 13px;
 }
 
 .knowledge-map__error {
   margin: 0;
-  color: var(--st-danger, #ee0a24);
+  color: var(--st-danger, var(--st-danger));
   font-size: 13px;
 }
 
@@ -294,12 +295,31 @@ watch(
 }
 
 .knowledge-map__edge {
-  stroke: #dcdee0;
+  stroke: var(--st-border-light);
   stroke-width: 1.5;
 }
 
 .knowledge-map__node {
   cursor: pointer;
+  animation: map-node-in var(--st-duration-slow) var(--st-ease-decelerate) both;
+}
+
+/* 节点入场：整体淡入 + 4px 上移，一次性；不漂浮、不呼吸。 */
+@keyframes map-node-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.knowledge-map__node rect {
+  transition:
+    stroke var(--st-duration-base) var(--st-ease-standard),
+    stroke-width var(--st-duration-base) var(--st-ease-standard);
 }
 
 .knowledge-map__node--active rect {
@@ -307,7 +327,7 @@ watch(
 }
 
 .knowledge-map__label {
-  fill: #323233;
+  fill: var(--st-text-primary);
   font-size: 13px;
 }
 
@@ -319,7 +339,8 @@ watch(
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #f7f8fa;
+  background: var(--st-bg-page);
+  animation: st-fade-in var(--st-duration-base) var(--st-ease-standard) both;
 }
 
 .knowledge-map__detail-title {
@@ -330,14 +351,14 @@ watch(
 
 .knowledge-map__ref {
   margin-left: 6px;
-  color: #969799;
+  color: var(--st-text-secondary);
   font-size: 12px;
   font-weight: 400;
 }
 
 .knowledge-map__detail-line {
   margin: 2px 0;
-  color: #646566;
+  color: var(--st-text-regular);
   font-size: 13px;
   line-height: 1.6;
 }

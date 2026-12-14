@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -49,8 +50,39 @@ def _class_turn(conn: sqlite3.Connection, turn_id: str, teacher_id: str) -> sqli
     return row
 
 
-def _validate_questions(answers: dict[str, str], rules: rules_module.PathRules) -> None:
-    known = {question.id for question in rules.questions}
+def plan_node_refs(conn: sqlite3.Connection, turn_id: str) -> set[str]:
+    """当前回合最新计划的 node_ref 集合；没有计划时返回空集。"""
+    row = conn.execute(
+        "SELECT payload FROM events WHERE turn_id = ? AND type = 'PLAN_VALIDATED' "
+        "ORDER BY seq DESC LIMIT 1",
+        (turn_id,),
+    ).fetchone()
+    if row is None:
+        return set()
+    try:
+        payload = json.loads(str(row["payload"]))
+    except (TypeError, ValueError):
+        return set()
+    nodes = payload.get("nodes") if isinstance(payload, dict) else None
+    if not isinstance(nodes, list):
+        return set()
+    return {
+        str(node["node_ref"])
+        for node in nodes
+        if isinstance(node, dict) and isinstance(node.get("node_ref"), str)
+    }
+
+
+def _validate_questions(
+    answers: dict[str, str],
+    rules: rules_module.PathRules,
+    allowed_refs: set[str] | None = None,
+) -> None:
+    known = {
+        question.id
+        for question in rules.questions
+        if allowed_refs is None or question.node_ref in allowed_refs
+    }
     unknown = sorted(qid for qid in answers if qid not in known)
     if unknown:
         raise AssessmentError(
@@ -78,7 +110,6 @@ def record_assessment(
     落库行供列表端点复用，二者不要各自再算一遍。
     """
     resolved = rules or rules_module.load_rules()
-    _validate_questions(answers, resolved)
 
     turn = _owned_turn(conn, turn_id, student_id)
     status = str(turn["status"])
@@ -88,7 +119,13 @@ def record_assessment(
             f"turn is {status}; assessment is not allowed",
         )
 
-    judgements = rules_module.judge(answers, resolved)
+    # 计划生成之后，只允许作答当前计划节点覆盖的题；计划之前（DRAFT 无计划）
+    # 仍允许全课程前测，用于“先说起点再生成计划”。
+    planned_refs = plan_node_refs(conn, turn_id)
+    allowed_refs = planned_refs or None
+    _validate_questions(answers, resolved, allowed_refs)
+
+    judgements = rules_module.judge(answers, resolved, node_refs=planned_refs or None)
     created_at = _utc_now()
     rows = [
         AssessmentRow(

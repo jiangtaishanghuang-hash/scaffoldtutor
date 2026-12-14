@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -247,6 +247,50 @@ class PlanGenerateResponse(BaseModel):
     # model = 模型生成；materials = 按课程资料顺序生成（未调用模型）
     plan_source: Literal["model", "materials"] = "model"
     plan: CurrentPlanBody
+
+
+class TutorChatMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class TutorChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1, max_length=2000)
+    node_ref: str | None = Field(default=None, max_length=128)
+    history: list[TutorChatMessage] = Field(default_factory=list, max_length=8)
+
+
+class TutorChatResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reply: str
+    model_id: str
+    node_ref: str
+    node_title: str
+    plan_version: int = Field(ge=1)
+    suggestions: list[str] = Field(default_factory=list)
+
+
+class AdviceWeakNode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str
+    title: str
+    status: str
+
+
+class TurnAdviceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    source: Literal["model", "rule"]
+    model_id: str
+    weak_nodes: list[AdviceWeakNode]
+    generated_at: str
 
 
 class PlanRejectRequest(BaseModel):
@@ -939,6 +983,93 @@ class ClassReportResponse(BaseModel):
     nodes: list[NodeReportView] = Field(default_factory=list)
 
 
+class CopilotFocusStudent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str
+    reason: str = ""
+
+
+class CopilotFocusNode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_ref: str
+    title: str = ""
+    reason: str = ""
+
+
+class ClassReportAIAnalysisResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str
+    days: int = Field(ge=1, le=30)
+    source: Literal["model", "rule"]
+    model_id: str = ""
+    summary: str
+    findings: list[str] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
+    focus_students: list[CopilotFocusStudent] = Field(default_factory=list)
+    focus_nodes: list[CopilotFocusNode] = Field(default_factory=list)
+    generated_at: str
+
+
+class InterventionHintLevel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    level: int = Field(ge=0)
+    count: int = Field(ge=0)
+
+
+class InterventionStatusCount(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    count: int = Field(ge=0)
+
+
+class InterventionStudent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str
+    display_name: str
+    status: str
+    hints: int = Field(ge=0)
+
+
+class InterventionAIResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str
+    node_ref: str
+    title: str
+    source: Literal["model", "rule"]
+    model_id: str = ""
+    summary: str
+    hint_levels: list[InterventionHintLevel] = Field(default_factory=list)
+    status_counts: list[InterventionStatusCount] = Field(default_factory=list)
+    student_count: int = Field(ge=0)
+    students: list[InterventionStudent] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
+    generated_at: str
+
+
+class LessonDraftResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: str
+    topic: str
+    source: Literal["model", "rule"]
+    model_id: str = ""
+    class_summary: str
+    objectives: list[str] = Field(default_factory=list)
+    key_points: list[str] = Field(default_factory=list)
+    questions: list[str] = Field(default_factory=list)
+    differentiation: list[str] = Field(default_factory=list)
+    exit_ticket: str = ""
+    evidence: str = ""
+    generated_at: str
+
+
 class MatrixNodeView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -975,12 +1106,40 @@ class ClassMatrixResponse(BaseModel):
     students: list[MatrixStudentView] = Field(default_factory=list)
 
 
+class HabitFactor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    label: str
+    value: str
+    confidence: float = Field(ge=0, le=1)
+    evidence: list[str]
+    suggestion: str
+
+
+class HabitAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=10, max_length=1000)
+
+
+class HabitAnalysisResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    factors: list[HabitFactor]
+    summary: str
+    source: str
+
+
 class UserPreferencesUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     explanation_style: Literal["examples_first", "step_by_step", "concise"]
     session_minutes: Literal[15, 30, 45]
     learning_goal: str = Field(max_length=500)
+    habit_text: str = Field(default="", max_length=1000)
+    habit_factors: list[HabitFactor] = Field(default_factory=list, max_length=6)
 
 
 class UserPreferencesResponse(BaseModel):
@@ -989,4 +1148,35 @@ class UserPreferencesResponse(BaseModel):
     explanation_style: Literal["examples_first", "step_by_step", "concise"]
     session_minutes: Literal[15, 30, 45]
     learning_goal: str = Field(max_length=500)
+    habit_text: str
+    habit_factors: list[HabitFactor]
     updated_at: str | None
+
+
+class MasteryCriterionView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    type: str
+    prompt: str
+    options: dict[str, str] | None = None
+
+
+class MasteryStateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str
+    order_no: int
+    node_ref: str
+    node_title: str
+    configured: bool
+    status: str
+    can_complete: bool
+    criteria: list[MasteryCriterionView]
+    latest: dict[str, Any] | None = None
+
+
+class MasteryCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: dict[str, str]

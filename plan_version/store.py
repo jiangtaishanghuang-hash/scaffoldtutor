@@ -143,6 +143,18 @@ def mark_superseded(
     return int(cursor.rowcount)
 
 
+def void_pending(
+    conn: sqlite3.Connection, turn_id: str, superseded_by: int
+) -> int:
+    """教师驳回时作废待生效版本：不保留 pending，避免后续放行误用。"""
+    cursor = conn.execute(
+        "UPDATE plan_versions SET status = 'superseded', superseded_by = ? "
+        "WHERE turn_id = ? AND status = 'pending'",
+        (superseded_by, turn_id),
+    )
+    return int(cursor.rowcount)
+
+
 def apply_pending(
     conn: sqlite3.Connection, turn_id: str, version: int, applied_at: str
 ) -> int:

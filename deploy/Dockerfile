@@ -17,10 +17,12 @@ COPY agents ./agents
 COPY assessments ./assessments
 COPY context ./context
 COPY core ./core
+COPY curriculum ./curriculum
 COPY evaluations ./evaluations
 COPY gate ./gate
 COPY infra ./infra
 COPY lightweight ./lightweight
+COPY mastery ./mastery
 COPY plan ./plan
 COPY pathplan ./pathplan
 COPY plan_version ./plan_version

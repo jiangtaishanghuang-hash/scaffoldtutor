@@ -95,11 +95,15 @@ def summarize(conn: sqlite3.Connection, turn_id: str) -> ProgressSummary:
     }
     step_status: dict[str, str] = {}
     step_created: dict[str, str] = {}
+    # 同一 node_ref 可能有多个步骤：RUNNING > PENDING > DONE。
+    # 只要还有一步没完成，节点就不能算 DONE（旧实现会先 PENDING 后 DONE 误判）。
+    _STATUS_PRIORITY = {"DONE": 0, "PENDING": 1, "RUNNING": 2}
     for row in steps:
         node_ref = str(row["node_ref"])
-        # 同一节点可能有多个步骤：只要有一步未完成，节点就不算完成。
         status = str(row["status"])
-        step_status[node_ref] = "DONE" if step_status.get(node_ref, "DONE") == "DONE" and status == "DONE" else status
+        current = step_status.get(node_ref)
+        if current is None or _STATUS_PRIORITY.get(status, 1) > _STATUS_PRIORITY.get(current, 1):
+            step_status[node_ref] = status
         step_created[node_ref] = str(row["created_at"])
 
     events = conn.execute(

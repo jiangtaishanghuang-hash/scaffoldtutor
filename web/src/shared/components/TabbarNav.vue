@@ -3,11 +3,14 @@ import { computed } from 'vue'
 import { navItems } from '@/router'
 import { useNavStore } from '@/stores/nav'
 import type { RouteKey } from '@/types'
+import AppIcon from '@/shared/components/AppIcon.vue'
+import type { RemixIconName } from '@/shared/icons/remix'
 
 const emit = defineEmits<{ (e: 'navigate', key: RouteKey): void }>()
 
 const navStore = useNavStore()
 const activeKey = computed(() => navStore.activeKey)
+const iconName = (name: string) => name as RemixIconName
 </script>
 
 <template>
@@ -18,9 +21,10 @@ const activeKey = computed(() => navStore.activeKey)
       type="button"
       class="tabbar__item"
       :class="{ 'tabbar__item--active': item.key === activeKey }"
+      :aria-current="item.key === activeKey ? 'page' : undefined"
       @click="emit('navigate', item.key)"
     >
-      <van-icon :name="item.icon" class="tabbar__icon" />
+      <AppIcon :name="iconName(item.icon)" class="tabbar__icon" />
       <span class="tabbar__label">{{ item.label }}</span>
     </button>
   </nav>
@@ -30,26 +34,41 @@ const activeKey = computed(() => navStore.activeKey)
 .tabbar {
   flex: none;
   display: flex;
+  height: 56px;
   padding-bottom: env(safe-area-inset-bottom);
-  background: #fff;
-  border-top: 1px solid #ebedf0;
+  background: var(--st-bg-card);
+  border-top: 1px solid var(--st-border-lighter);
 }
 .tabbar__item {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 0;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
   border: none;
   background: transparent;
-  color: #646566;
-  font-size: 12px;
+  color: var(--st-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--st-duration-fast) var(--st-ease-standard);
 }
 .tabbar__item--active {
-  color: #1989fa;
+  color: var(--st-primary);
+  font-weight: 500;
 }
 .tabbar__icon {
-  font-size: 20px;
+  font-size: 21px;
+  transition: transform var(--st-duration-base) var(--st-ease-decelerate);
+}
+/* 切页签时图标轻微上移放大：给"当前在哪个 tab"一个可感知的落点。 */
+.tabbar__item--active .tabbar__icon {
+  transform: translateY(-2px) scale(1.08);
+}
+.tabbar__label {
+  display: block;
 }
 </style>

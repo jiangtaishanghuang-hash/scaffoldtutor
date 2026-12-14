@@ -154,6 +154,33 @@ paths:
         '503':
           $ref: '#/components/responses/StorageUnavailable'
 
+  /api/preferences/analyze:
+    post:
+      operationId: analyzeMyLearningHabits
+      tags: [preferences]
+      summary: 根据学生自述识别学习习惯因素（只读，不落库）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HabitAnalysisRequest'
+      responses:
+        '200':
+          description: 识别出的行为因素与依据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HabitAnalysisResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/classes:
     get:
       operationId: listClasses
@@ -427,6 +454,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/turns/{turn_id}/assistant/chat:
+    post:
+      operationId: tutorChat
+      tags: [turns]
+      summary: 基于当前计划的 AI 学习助手问答
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TutorChatRequest'
+      responses:
+        '200':
+          description: 助手回复
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TutorChatResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '502':
+          description: 模型不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          description: 模型调用超时
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/turns/{turn_id}/advice:
+    post:
+      operationId: generateTurnAdvice
+      tags: [turns]
+      summary: 基于计划、步骤与学习偏好生成一条学习建议
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+      responses:
+        '200':
+          description: 学习建议（模型生成或规则兜底）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnAdviceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TurnNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
   /api/turns/{turn_id}/plan/reject:
     post:
       operationId: rejectPlan
@@ -594,6 +691,90 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: 状态不允许（SEQ_CONFLICT / INVALID_TRANSITION / PLAN_NOT_VALIDATED / GATE_NOT_RESOLVED / GUARD_FAILED / STEP_NOT_RUNNING）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/turns/{turn_id}/steps/{order_no}/mastery:
+    get:
+      operationId: getStepMastery
+      tags: [mastery]
+      summary: 读取当前步骤的 KP 过关条件、最近一次判定与完成闸门
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: KP 过关状态；未配置 spec 的节点 configured=false 且 can_complete=true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasteryStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 回合或步骤不存在/越权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/turns/{turn_id}/steps/{order_no}/mastery/check:
+    post:
+      operationId: checkStepMastery
+      tags: [mastery]
+      summary: 提交 KP 过关判定（后端确定性判分，落 mastery_checks）
+      parameters:
+        - $ref: '#/components/parameters/TurnId'
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MasteryCheckRequest'
+      responses:
+        '200':
+          description: 判定结果；PASSED 后 complete 才允许通过
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasteryStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 回合/步骤不存在或未配置 spec
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 步骤不在 RUNNING（STEP_NOT_RUNNING）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: 未知 criterion id
           content:
             application/json:
               schema:
@@ -937,6 +1118,15 @@ paths:
       operationId: getAssessmentForm
       tags: [assessments]
       summary: 前测表单（课程结构 + 题库由后端下发，前端不硬编码）
+      parameters:
+        - name: turn_id
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+          description: 传入后只返回该回合当前计划节点覆盖的题；不传返回全课程题
       responses:
         '200':
           description: 课程节点（含先修）与题目；选项为字母到文案的映射
@@ -1406,6 +1596,105 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClassReportResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/classes/{class_id}/report/ai:
+    get:
+      operationId: getClassReportAi
+      tags: [reports]
+      summary: 班级周报 AI 分析（只读）
+      description: 基于周报计数生成 80-140 字分析、3 条发现、2-3 条动作；模型失败回退规则文案，source=rule。
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 7
+      responses:
+        '200':
+          description: 周报 AI 分析
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassReportAIAnalysisResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/classes/{class_id}/intervention/{node_ref}:
+    get:
+      operationId: getClassInterventionAi
+      tags: [reports]
+      summary: 卡点 AI 干预（提示等级分布 + 建议，只读）
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: node_ref
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+      responses:
+        '200':
+          description: 提示等级分布、学生状态与 2-3 条课堂干预建议
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterventionAIResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/StorageUnavailable'
+
+  /api/classes/{class_id}/lesson-draft:
+    get:
+      operationId: getClassLessonDraft
+      tags: [reports]
+      summary: 基于班级计划与卡点的 AI 备课单（只读）
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: topic
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+            default: 下一节课
+      responses:
+        '200':
+          description: 可编辑备课单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonDraftResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2497,6 +2786,7 @@ components:
             - GATE_CREATED
             - HINT_SHOWN
             - GATE_REJECTED
+            - PLAN_GATE_REJECTED
             - STEP_FAILED
             - EVALUATION_INVALIDATED
             - HINT_REJECTED
@@ -2953,6 +3243,87 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+    TutorChatMessage:
+      type: object
+      required: [role, content]
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    TutorChatRequest:
+      type: object
+      required: [message]
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        node_ref:
+          type: string
+          maxLength: 128
+        history:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/TutorChatMessage'
+
+    AdviceWeakNode:
+      type: object
+      required: [node_ref, title, status]
+      additionalProperties: false
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+    TurnAdviceResponse:
+      type: object
+      required: [text, source, model_id, weak_nodes, generated_at]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+        source:
+          type: string
+          enum: [model, rule]
+        model_id:
+          type: string
+        weak_nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdviceWeakNode'
+        generated_at:
+          type: string
+    TutorChatResponse:
+      type: object
+      required: [reply, model_id, node_ref, node_title, plan_version]
+      additionalProperties: false
+      properties:
+        reply:
+          type: string
+        model_id:
+          type: string
+        node_ref:
+          type: string
+        node_title:
+          type: string
+        plan_version:
+          type: integer
+          minimum: 1
+        suggestions:
+          type: array
+          items:
+            type: string
+
     PlanGenerateRequest:
       type: object
       required: [goal]
@@ -3974,6 +4345,174 @@ components:
           type: integer
           minimum: 0
 
+    ClassReportAIAnalysisResponse:
+      type: object
+      required: [class_id, days, source, summary, generated_at]
+      properties:
+        class_id:
+          type: string
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        source:
+          type: string
+          enum: [model, rule]
+        model_id:
+          type: string
+        summary:
+          type: string
+        findings:
+          type: array
+          items:
+            type: string
+        actions:
+          type: array
+          items:
+            type: string
+        focus_students:
+          type: array
+          items:
+            $ref: '#/components/schemas/CopilotFocusStudent'
+        focus_nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CopilotFocusNode'
+        generated_at:
+          type: string
+
+    CopilotFocusStudent:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+        reason:
+          type: string
+
+    CopilotFocusNode:
+      type: object
+      required: [node_ref]
+      properties:
+        node_ref:
+          type: string
+        title:
+          type: string
+        reason:
+          type: string
+
+    InterventionHintLevel:
+      type: object
+      required: [level, count]
+      properties:
+        level:
+          type: integer
+          minimum: 0
+        count:
+          type: integer
+          minimum: 0
+
+    InterventionStatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+          minimum: 0
+
+    InterventionStudent:
+      type: object
+      required: [student_id, display_name, status, hints]
+      properties:
+        student_id:
+          type: string
+        display_name:
+          type: string
+        status:
+          type: string
+        hints:
+          type: integer
+          minimum: 0
+
+    InterventionAIResponse:
+      type: object
+      required: [class_id, node_ref, title, source, summary, student_count, generated_at]
+      properties:
+        class_id:
+          type: string
+        node_ref:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+          enum: [model, rule]
+        model_id:
+          type: string
+        summary:
+          type: string
+        hint_levels:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterventionHintLevel'
+        status_counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterventionStatusCount'
+        student_count:
+          type: integer
+          minimum: 0
+        students:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterventionStudent'
+        actions:
+          type: array
+          items:
+            type: string
+        generated_at:
+          type: string
+
+    LessonDraftResponse:
+      type: object
+      required: [class_id, topic, source, class_summary, generated_at]
+      properties:
+        class_id:
+          type: string
+        topic:
+          type: string
+        source:
+          type: string
+          enum: [model, rule]
+        model_id:
+          type: string
+        class_summary:
+          type: string
+        objectives:
+          type: array
+          items:
+            type: string
+        key_points:
+          type: array
+          items:
+            type: string
+        questions:
+          type: array
+          items:
+            type: string
+        differentiation:
+          type: array
+          items:
+            type: string
+        exit_ticket:
+          type: string
+        evidence:
+          type: string
+        generated_at:
+          type: string
+
     MatrixNodeView:
       type: object
       required: [node_ref, title]
@@ -4086,6 +4625,48 @@ components:
         total:
           type: integer
 
+    MasteryCriterionView:
+      type: object
+      additionalProperties: false
+      required: [id, type, prompt]
+      properties:
+        id: {type: string}
+        type: {type: string}
+        prompt: {type: string}
+        options:
+          type: object
+          additionalProperties: {type: string}
+          nullable: true
+
+    MasteryStateResponse:
+      type: object
+      additionalProperties: false
+      required: [turn_id, order_no, node_ref, node_title, configured, status, can_complete, criteria]
+      properties:
+        turn_id: {type: string}
+        order_no: {type: integer}
+        node_ref: {type: string}
+        node_title: {type: string}
+        configured: {type: boolean}
+        status: {type: string}
+        can_complete: {type: boolean}
+        criteria:
+          type: array
+          items: {$ref: '#/components/schemas/MasteryCriterionView'}
+        latest:
+          type: object
+          nullable: true
+          additionalProperties: true
+
+    MasteryCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [answers]
+      properties:
+        answers:
+          type: object
+          additionalProperties: {type: string}
+
     StepProgressResponse:
       type: object
       required: [turn_id, order_no, step_status, turn_status, seq, has_next, next_order_no]
@@ -4105,6 +4686,54 @@ components:
         next_order_no:
           type: [integer, 'null']
 
+    HabitFactor:
+      type: object
+      additionalProperties: false
+      required: [key, label, value, confidence, evidence, suggestion]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        value:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        evidence:
+          type: array
+          items:
+            type: string
+        suggestion:
+          type: string
+
+    HabitAnalysisRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 10
+          maxLength: 1000
+
+    HabitAnalysisResponse:
+      type: object
+      additionalProperties: false
+      required: [text, factors, summary, source]
+      properties:
+        text:
+          type: string
+        factors:
+          type: array
+          items:
+            $ref: '#/components/schemas/HabitFactor'
+        summary:
+          type: string
+        source:
+          type: string
+
     UserPreferencesUpdateRequest:
       type: object
       additionalProperties: false
@@ -4119,11 +4748,21 @@ components:
         learning_goal:
           type: string
           maxLength: 500
+        habit_text:
+          type: string
+          maxLength: 1000
+          default: ''
+        habit_factors:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/HabitFactor'
+          default: []
 
     UserPreferencesResponse:
       type: object
       additionalProperties: false
-      required: [explanation_style, session_minutes, learning_goal, updated_at]
+      required: [explanation_style, session_minutes, learning_goal, habit_text, habit_factors, updated_at]
       properties:
         explanation_style:
           type: string
@@ -4134,5 +4773,11 @@ components:
         learning_goal:
           type: string
           maxLength: 500
+        habit_text:
+          type: string
+        habit_factors:
+          type: array
+          items:
+            $ref: '#/components/schemas/HabitFactor'
         updated_at:
           type: [string, 'null']

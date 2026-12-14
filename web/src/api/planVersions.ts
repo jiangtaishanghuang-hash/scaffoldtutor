@@ -646,8 +646,8 @@ export async function approvePlan(
 }
 
 /**
- * 学生驳回当前待确认的计划：落一个新版本（PENDING），修订指令进 reason。
- * 后端只允许在 PENDING_GATE 调用，其余状态是 409。
+ * 驳回当前待确认的计划：学生驳回落一个新版本（PENDING）；教师驳回则
+ * 退回 DRAFT，学生重新生成。后端只允许在 PENDING_GATE 调用，其余状态是 409。
  */
 export async function rejectPlan(
   turnId: string,

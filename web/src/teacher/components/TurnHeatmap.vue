@@ -192,7 +192,7 @@ watch(
   padding: 0 6px;
   border-radius: 999px;
   background: #eef3ff;
-  color: #1989fa;
+  color: var(--st-primary);
   font-size: 12px;
 }
 
@@ -204,7 +204,7 @@ watch(
 
 .plan-heat__total {
   font-weight: 600;
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 
 .plan-heat__top {

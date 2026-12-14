@@ -42,11 +42,24 @@ CREATE TABLE IF NOT EXISTS events (
                              'STEP_CREATED', 'GATE_CREATED', 'HINT_SHOWN',
                              'GATE_REJECTED', 'STEP_FAILED',
                              'EVALUATION_INVALIDATED', 'HINT_REJECTED',
-                             'WORK_SUBMITTED', 'ASSESSMENT', 'PATH_ADJUSTED')),
+                             'WORK_SUBMITTED', 'ASSESSMENT', 'PATH_ADJUSTED',
+                             'PLAN_GATE_REJECTED')),
   payload    TEXT NOT NULL,
   seq        INTEGER NOT NULL CHECK (seq >= 0),
   created_at TEXT NOT NULL,
   UNIQUE (turn_id, seq)
+);
+
+-- KP 过关判定（只对配置了 mastery spec 的 node_ref 生效；不改步骤状态）
+CREATE TABLE IF NOT EXISTS mastery_checks (
+  check_id   TEXT PRIMARY KEY,
+  turn_id    TEXT NOT NULL REFERENCES turns(turn_id),
+  order_no   INTEGER NOT NULL CHECK (order_no >= 1),
+  node_ref   TEXT NOT NULL CHECK (length(trim(node_ref)) > 0),
+  answers    TEXT NOT NULL CHECK (json_valid(answers)),
+  result     TEXT NOT NULL CHECK (json_valid(result)),
+  status     TEXT NOT NULL CHECK (status IN ('PASSED', 'FAILED')),
+  created_at TEXT NOT NULL
 );
 
 -- 闸门（本卡仅保证初始待闸门）
@@ -87,6 +100,8 @@ CREATE INDEX IF NOT EXISTS idx_turns_student  ON turns(student_id);
 CREATE INDEX IF NOT EXISTS idx_steps_turn     ON steps(turn_id);
 CREATE INDEX IF NOT EXISTS idx_events_turn_seq ON events(turn_id, seq);
 CREATE INDEX IF NOT EXISTS idx_gates_turn     ON gates(turn_id);
+CREATE INDEX IF NOT EXISTS idx_mastery_turn_step
+    ON mastery_checks(turn_id, order_no, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_turn_type_created
     ON events(turn_id, type, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_gates_turn_order
@@ -347,5 +362,9 @@ CREATE TABLE IF NOT EXISTS user_preferences (
                     CHECK (session_minutes IN (15, 30, 45)),
   learning_goal     TEXT NOT NULL DEFAULT ''
                     CHECK (length(learning_goal) <= 500),
+  habit_text        TEXT NOT NULL DEFAULT ''
+                    CHECK (length(habit_text) <= 1000),
+  habit_factors     TEXT NOT NULL DEFAULT '[]'
+                    CHECK (json_valid(habit_factors)),
   updated_at        TEXT NOT NULL
 );

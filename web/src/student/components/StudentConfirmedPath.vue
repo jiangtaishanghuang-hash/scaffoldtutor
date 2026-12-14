@@ -58,7 +58,7 @@ watch(() => props.turnId, () => void load())
 .confirmed-path {
   margin-top: 16px;
   padding: 14px;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--st-border-lighter);
   border-radius: 12px;
   background: #fff;
 }
@@ -71,10 +71,10 @@ watch(() => props.turnId, () => void load())
   margin: 6px 0;
   font-size: 13px;
   line-height: 1.6;
-  color: #646566;
+  color: var(--st-text-regular);
 }
 .confirmed-path__error {
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 .confirmed-path__list {
   margin: 10px 0 0;
@@ -84,6 +84,6 @@ watch(() => props.turnId, () => void load())
 }
 .confirmed-path__list li span {
   display: block;
-  color: #646566;
+  color: var(--st-text-regular);
 }
 </style>

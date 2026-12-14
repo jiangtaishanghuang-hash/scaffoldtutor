@@ -215,7 +215,7 @@ function truncateTitle(value: string): string {
   color: #ed6a0c;
 }
 .dag__alert--error {
-  color: #ee0a24;
+  color: var(--st-danger);
   font-weight: 600;
 }
 .dag__layer {
@@ -244,12 +244,33 @@ function truncateTitle(value: string): string {
   border: 1px solid #ebedf0;
   border-radius: 6px;
   background: #fafbfc;
+  transition:
+    border-color var(--st-duration-fast) var(--st-ease-standard),
+    background var(--st-duration-fast) var(--st-ease-standard),
+    box-shadow var(--st-duration-fast) var(--st-ease-standard),
+    transform var(--st-duration-fast) var(--st-ease-standard);
+}
+
+.dag__card:hover {
+  border-color: #c6d4f0;
+  transform: translateY(-1px);
 }
 
 .dag__card--active {
   border-color: #2563eb;
   background: #eff6ff;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  animation: dag-active-pulse 600ms var(--st-ease-standard);
+}
+
+/* 时间轴点中节点时只"亮一次"，不循环呼吸 */
+@keyframes dag-active-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
 }
 .dag__badge {
   flex: none;
@@ -259,7 +280,7 @@ function truncateTitle(value: string): string {
   line-height: 20px;
   color: #fff;
   border-radius: 10px;
-  background: #1989fa;
+  background: var(--st-primary);
 }
 .dag__step {
   flex: none;
@@ -323,7 +344,7 @@ function truncateTitle(value: string): string {
   color: #646566;
 }
 .dag__edge--cycle {
-  color: #ee0a24;
+  color: var(--st-danger);
   font-weight: 600;
 }
 </style>

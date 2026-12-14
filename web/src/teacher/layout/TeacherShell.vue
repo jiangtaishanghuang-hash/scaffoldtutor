@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast } from 'vant'
-import 'vant/es/toast/style'
+import { toastError, toastInfo } from '@/utils/toast'
 import { useAuthStore } from '@/stores/auth'
 import { teacherPages } from '@/teacher/routes'
+import AppIcon from '@/shared/components/AppIcon.vue'
+import type { RemixIconName } from '@/shared/icons/remix'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,8 +21,11 @@ const title = computed(
     teacherPages.find((page) => page.path === route.path)?.label ??
     '页面不存在'
 )
-const teacherName = computed(() => auth.principal?.displayName ?? '')
+const teacherName = computed(() => auth.principal?.displayName ?? '教师')
 const className = computed(() => auth.principal?.className ?? '')
+const teacherInitial = computed(() =>
+  teacherName.value === '' ? '师' : teacherName.value.slice(0, 1)
+)
 
 async function onLogout(): Promise<void> {
   if (loggingOut.value) {
@@ -31,7 +35,7 @@ async function onLogout(): Promise<void> {
   try {
     const result = await auth.logout()
     if (!result.ok) {
-      showToast(result.error?.message ?? '操作失败，请稍后重试')
+      toastError(result.error?.message ?? '操作失败，请稍后重试')
       return
     }
     void router.replace('/login')
@@ -39,144 +43,140 @@ async function onLogout(): Promise<void> {
     loggingOut.value = false
   }
 }
+
+function toggleFullscreen(): void {
+  const doc = document
+  if (doc.fullscreenElement !== null) {
+    void doc.exitFullscreen?.()
+    return
+  }
+  void doc.documentElement.requestFullscreen?.().catch(() => {
+    toastInfo('当前浏览器不支持全屏')
+  })
+}
+
 </script>
 
 <template>
-  <div class="teacher-shell">
-    <aside class="teacher-shell__side">
-      <div class="teacher-shell__brand">教师端</div>
-      <div class="teacher-shell__identity">
-        <p class="teacher-shell__name">{{ teacherName }}</p>
-        <p class="teacher-shell__class">{{ className }}</p>
-      </div>
-      <nav class="teacher-shell__nav">
+  <div class="tch-shell">
+    <aside class="tch-sidebar">
+      <RouterLink class="tch-brand" :to="teacherPages[0].path">
+        <span class="tch-brand__mark">学</span>
+        <span class="teacher-brand__text">
+          <span class="tch-brand__name">ScaffoldTutor</span>
+          <span class="tch-brand__sub">教师工作台</span>
+        </span>
+      </RouterLink>
+
+      <nav class="tch-menu">
         <RouterLink
           v-for="page in teacherPages"
           :key="page.key"
           :to="page.path"
-          class="teacher-shell__link"
-          :class="{
-            'teacher-shell__link--active': activeKey === page.key
-          }"
+          class="tch-menu__link"
+          :class="{ 'tch-menu__link--active': activeKey === page.key }"
         >
-          {{ page.label }}
+          <AppIcon :name="page.icon as RemixIconName" :size="16" class="tch-menu__icon" />
+          <span>{{ page.label }}</span>
         </RouterLink>
       </nav>
-      <van-button
-        class="teacher-shell__logout"
-        type="default"
-        block
-        round
-        :loading="loggingOut"
-        loading-text="退出中…"
-        @click="onLogout"
-      >
-        退出登录
-      </van-button>
-    </aside>
-    <main class="teacher-shell__main">
-      <header class="teacher-shell__header">
-        <h1 class="teacher-shell__title">{{ title }}</h1>
-      </header>
-      <div class="teacher-shell__content">
-        <slot />
+
+      <div class="tch-sidebar__foot">
+        <van-button
+          type="default"
+          block
+          round
+          size="small"
+          :loading="loggingOut"
+          loading-text="退出中…"
+          @click="onLogout"
+        >
+          退出登录
+        </van-button>
       </div>
-    </main>
+    </aside>
+
+    <div class="tch-main">
+      <header class="tch-header">
+        <nav class="tch-crumb" aria-label="位置">
+          <span>教师端</span>
+          <span class="tch-crumb__sep">/</span>
+          <span class="tch-crumb__current">{{ title }}</span>
+        </nav>
+
+        <div class="tch-header__right">
+          <button
+            class="teacher-icon-btn"
+            type="button"
+            title="全屏"
+            aria-label="全屏"
+            @click="toggleFullscreen"
+          >
+            <AppIcon name="fullscreen" :size="18" />
+          </button>
+          <div class="tch-user">
+            <span class="tch-avatar tch-avatar--sm">{{ teacherInitial }}</span>
+            <span class="teacher-user__text">
+              <span class="teacher-user__name">{{ teacherName }}</span>
+              <span class="teacher-user__class">{{ className || '教师账号' }}</span>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main class="tch-content">
+        <slot />
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.teacher-shell {
+.teacher-brand__text {
   display: flex;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-  background: #f7f8fa;
-}
-.teacher-shell__side {
-  display: flex;
-  flex: 0 0 240px;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: 24px 20px;
-  overflow: hidden;
-  background: #fff;
-  border-right: 1px solid #ebedf0;
-}
-.teacher-shell__brand {
-  font-size: 16px;
-  font-weight: 600;
-  color: #1989fa;
-}
-.teacher-shell__identity {
-  margin-top: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #ebedf0;
-}
-.teacher-shell__name {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: #323233;
-}
-.teacher-shell__class {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #969799;
-}
-.teacher-shell__nav {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 20px;
-}
-.teacher-shell__link {
-  padding: 10px 12px;
-  font-size: 14px;
-  color: #323233;
-  text-decoration: none;
-  border-radius: 8px;
-}
-.teacher-shell__link:hover {
-  background: #f7f8fa;
-}
-.teacher-shell__link--active {
-  color: #1989fa;
-  background: #ecf5ff;
-}
-.teacher-shell__logout {
-  flex: none;
-  margin-top: 16px;
-}
-.teacher-shell__main {
-  display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
 }
-.teacher-shell__header {
-  flex: none;
-  padding: 20px 32px 16px;
-  background: #fff;
-  border-bottom: 1px solid #ebedf0;
+.tch-brand {
+  text-decoration: none;
 }
-.teacher-shell__title {
-  width: 100%;
-  max-width: calc(var(--st-content-max) - 64px);
-  margin: 0 auto;
-  font-size: 20px;
+.tch-menu__link--disabled {
+  color: var(--st-text-placeholder);
+  cursor: not-allowed;
+}
+.tch-menu__link--disabled:hover {
+  background: transparent;
+}
+.teacher-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 17px;
+  color: var(--st-text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+.teacher-icon-btn:hover {
+  color: var(--st-primary);
+  background: var(--st-primary-light);
+}
+.teacher-user__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.2;
+}
+.teacher-user__name {
+  font-size: 13px;
   font-weight: 600;
-  color: #323233;
+  color: var(--st-text-primary);
 }
-.teacher-shell__content {
-  flex: 1 1 auto;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--st-content-max);
-  margin: 0 auto;
-  padding: 24px 32px;
-  overflow-y: auto;
+.teacher-user__class {
+  font-size: 11px;
+  color: var(--st-text-secondary);
 }
 </style>

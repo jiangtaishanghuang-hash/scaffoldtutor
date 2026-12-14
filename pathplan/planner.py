@@ -54,10 +54,15 @@ def decide_actions(
     levels = {node.node_ref: node.level.value for node in summary.nodes}
     titles = {node.node_ref: node.title for node in summary.nodes}
 
-    # 课程顺序优先（rules.nodes），摘要里多出的节点按出现顺序补在末尾。
+    # 正常计划按课程顺序；计划节点全部不在课程图谱时，只处理计划节点，
+    # 不把整门课补进来（否则矩阵计划会被改成“二次函数 + 矩阵”）。
     known = {node.ref for node in resolved.nodes}
-    ordered = [node.ref for node in resolved.nodes]
-    ordered.extend(ref for ref in levels if ref not in known)
+    summary_refs = list(levels)
+    if summary_refs and not any(ref in known for ref in summary_refs):
+        ordered = summary_refs
+    else:
+        ordered = [node.ref for node in resolved.nodes]
+        ordered.extend(ref for ref in summary_refs if ref not in known)
 
     actions: list[PathActionItem] = []
     for ref in ordered:

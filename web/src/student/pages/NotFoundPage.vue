@@ -34,17 +34,17 @@ function goHome(): void {
   margin: 0;
   font-size: 48px;
   font-weight: 700;
-  color: #dcdee0;
+  color: var(--st-border-light);
 }
 .page__title {
   margin: 8px 0 0;
   font-size: 18px;
-  color: #323233;
+  color: var(--st-text-primary);
 }
 .page__desc {
   margin: 4px 0 0;
   font-size: 14px;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 .page__action {
   margin-top: 24px;

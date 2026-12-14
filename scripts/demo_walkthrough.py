@@ -258,7 +258,7 @@ def main() -> None:
         raise SystemExit("放行未生效：应 READY 且展开 3 步")
     show("POST /steps/1/start (gated)", student.post(f"/api/turns/{gated_id}/steps/1/start"))
 
-    print("\n✅ 走查完成：52 路径 / 63 operation，16 类事件，853 条测试。")
+    print("\n✅ 走查完成：53 路径 / 66 operation，17 类事件，897 条测试。")
 
 
 if __name__ == "__main__":

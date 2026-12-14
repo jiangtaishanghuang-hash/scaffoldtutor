@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nodeRefLabel } from '@/utils/labels'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   fetchProgress,
@@ -117,8 +118,7 @@ watch(
         <li v-for="node in nodes" :key="node.nodeRef" class="progress__item">
           <button class="progress__row" type="button" @click="toggle(node.nodeRef)">
             <span class="progress__node">
-              {{ node.title ?? node.nodeRef }}
-              <span class="progress__ref">{{ node.nodeRef }}</span>
+              {{ node.title ?? nodeRefLabel(node.nodeRef) }}
             </span>
             <span class="progress__level" :class="levelClass(node.level)">
               {{ LEVEL_LABELS[node.level] }}
@@ -144,7 +144,7 @@ watch(
 .progress {
   margin-top: 16px;
   padding: 14px;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--st-border-lighter);
   border-radius: 12px;
   background: #fff;
 }
@@ -157,7 +157,7 @@ watch(
 
 .progress__desc {
   margin: 0 0 10px;
-  color: #646566;
+  color: var(--st-text-regular);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -166,11 +166,11 @@ watch(
 .progress__error {
   margin: 0;
   font-size: 13px;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 
 .progress__error {
-  color: var(--st-danger, #ee0a24);
+  color: var(--st-danger, var(--st-danger));
 }
 
 .progress__counts {
@@ -184,12 +184,12 @@ watch(
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
-  background: #f2f3f5;
-  color: #646566;
+  background: var(--st-bg-page);
+  color: var(--st-text-regular);
 }
 
 .progress__item {
-  border-top: 1px solid #f2f3f5;
+  border-top: 1px solid var(--st-bg-page);
 }
 
 .progress__item:first-child {
@@ -211,12 +211,12 @@ watch(
 .progress__node {
   flex: 1;
   font-size: 14px;
-  color: #323233;
+  color: var(--st-text-primary);
 }
 
 .progress__ref {
   margin-left: 6px;
-  color: #969799;
+  color: var(--st-text-secondary);
   font-size: 12px;
 }
 
@@ -228,32 +228,32 @@ watch(
 }
 
 .progress__level--mastered {
-  background: #e8f7ee;
-  color: var(--st-ok, #07c160);
+  background: var(--st-success-light);
+  color: var(--st-ok, var(--st-success));
 }
 
 .progress__level--needs_review {
-  background: #fdecec;
-  color: var(--st-danger, #ee0a24);
+  background: var(--st-danger-light);
+  color: var(--st-danger, var(--st-danger));
 }
 
 .progress__level--in_progress {
-  background: #e8f3ff;
-  color: var(--st-brand, #1989fa);
+  background: var(--st-primary-light);
+  color: var(--st-brand, var(--st-primary));
 }
 
 .progress__level--not_started {
-  background: #f2f3f5;
-  color: #646566;
+  background: var(--st-bg-page);
+  color: var(--st-text-regular);
 }
 
 .progress__level--insufficient {
-  background: #fff7e6;
-  color: var(--st-warn, #ff976a);
+  background: var(--st-warning-light);
+  color: var(--st-warn, var(--st-warning));
 }
 
 .progress__evidence {
-  color: #969799;
+  color: var(--st-text-secondary);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -262,8 +262,8 @@ watch(
   margin: 0 0 10px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #f7f8fa;
-  color: #646566;
+  background: var(--st-bg-page);
+  color: var(--st-text-regular);
   font-size: 12px;
   line-height: 1.6;
 }

@@ -155,13 +155,14 @@ watch(
             class="trend__axis"
           />
           <rect
-            v-for="bar in bars"
+            v-for="(bar, index) in bars"
             :key="bar.key"
             :x="bar.x"
             :y="bar.y"
             :width="bar.width"
             :height="bar.height"
             :class="`trend__bar trend__bar--${bar.tone}`"
+            :style="{ animationDelay: `${Math.min(index, 20) * 14}ms` }"
             rx="1"
           />
           <text
@@ -199,7 +200,7 @@ watch(
 .trend {
   margin-top: 16px;
   padding: 14px;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--st-border-lighter);
   border-radius: 12px;
   background: #fff;
 }
@@ -212,20 +213,20 @@ watch(
 
 .trend__desc {
   margin: 0 0 10px;
-  color: #646566;
+  color: var(--st-text-regular);
   font-size: 13px;
   line-height: 1.6;
 }
 
 .trend__hint {
   margin: 0;
-  color: #969799;
+  color: var(--st-text-secondary);
   font-size: 13px;
 }
 
 .trend__error {
   margin: 0;
-  color: var(--st-danger, #ee0a24);
+  color: var(--st-danger, var(--st-danger));
   font-size: 13px;
 }
 
@@ -238,24 +239,40 @@ watch(
 }
 
 .trend__axis {
-  stroke: #ebedf0;
+  stroke: var(--st-border-lighter);
   stroke-width: 1;
 }
 
+/* 柱子从基线长出来：只动 scaleY，不重排；一次性，不循环。 */
+.trend__bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: trend-bar-grow var(--st-duration-slow) var(--st-ease-decelerate) both;
+}
+
+@keyframes trend-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 .trend__bar--completed {
-  fill: #00b578;
+  fill: var(--st-success);
 }
 
 .trend__bar--hints {
-  fill: #1677ff;
+  fill: var(--st-primary);
 }
 
 .trend__bar--failed {
-  fill: #ff8f1f;
+  fill: var(--st-warning);
 }
 
 .trend__tick {
-  fill: #969799;
+  fill: var(--st-text-secondary);
   font-size: 10px;
 }
 
@@ -266,7 +283,7 @@ watch(
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  color: #646566;
+  color: var(--st-text-regular);
   font-size: 12px;
 }
 
@@ -281,20 +298,20 @@ watch(
 }
 
 .trend__legend-item--completed::before {
-  background: #00b578;
+  background: var(--st-success);
 }
 
 .trend__legend-item--hints::before {
-  background: #1677ff;
+  background: var(--st-primary);
 }
 
 .trend__legend-item--failed::before {
-  background: #ff8f1f;
+  background: var(--st-warning);
 }
 
 .trend__rhythm {
   margin: 8px 0 0;
-  color: #323233;
+  color: var(--st-text-primary);
   font-size: 13px;
   line-height: 1.6;
 }

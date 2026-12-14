@@ -185,6 +185,13 @@ _LEGACY_COLUMN_REPAIRS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     ),
     ("submissions", (("supersedes_id", "TEXT REFERENCES submissions(submission_id)"),)),
     ("path_adjustments", (("preference_snapshot", "TEXT NOT NULL DEFAULT '{}'"),)),
+    (
+        "user_preferences",
+        (
+            ("habit_text", "TEXT NOT NULL DEFAULT '' CHECK (length(habit_text) <= 1000)"),
+            ("habit_factors", "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(habit_factors))"),
+        ),
+    ),
 )
 
 

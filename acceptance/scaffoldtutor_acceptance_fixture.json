@@ -1,0 +1,559 @@
+{
+  "schema_version": 1,
+  "project": "ScaffoldTutor",
+  "fixture_id": "scaffoldtutor-acceptance-2026-12-14",
+  "purpose": "初赛验收用的业务场景数据：计划校验、教师放行/驳回、提示阶梯、评价证据、班级热力、前测范围、教师 AI 助手。",
+  "source_inspiration": {
+    "source": "D:/桌面/finance-agent/演示数据以及验收示例.zip",
+    "borrowed_patterns": [
+      "alert_fixture.json：一个业务场景 + 预算/流水 + 期望告警，强调可直接重放和断言",
+      "two_month_ledger.json：一组边界用例 + 每例 expected 数字，强调可复算",
+      "演示示例数据使用说明.md：说明每类数据的入口、用途和推荐演示顺序"
+    ],
+    "not_copied": [
+      "OCR 图片、Excel 导入、语音/账单领域模型不适用于本项目",
+      "没有伪造真实学习效果或生产数据"
+    ]
+  },
+  "environment": {
+    "base_url": "http://127.0.0.1:8080",
+    "auth": {
+      "teacher": {
+        "username": "teacher1",
+        "password_env": "AUTH_SEED_PASSWORD"
+      },
+      "students": [
+        {
+          "username": "student1",
+          "password_env": "AUTH_SEED_PASSWORD",
+          "student_id": "usr-s11"
+        },
+        {
+          "username": "student2",
+          "password_env": "AUTH_SEED_PASSWORD",
+          "student_id": "usr-s12"
+        }
+      ]
+    },
+    "class": {
+      "class_id": "cls-c1",
+      "name": "一班"
+    },
+    "whitelist": [
+      "kp-2.1",
+      "kp-2.2",
+      "kp-2.3"
+    ],
+    "whitelist_titles": {
+      "kp-2.1": "二次函数图像与顶点",
+      "kp-2.2": "顶点坐标与对称轴",
+      "kp-2.3": "二次函数应用题"
+    },
+    "notes": [
+      "账号和班级必须由 seed_demo_data() 创建；不要手工改 DB",
+      "所有时间字段使用 UTC ISO8601；验收一律以接口返回和事件表为准"
+    ]
+  },
+  "fixtures": {
+    "plan_materials": [
+      {
+        "node_ref": "kp-2.1",
+        "title": "二次函数图像与顶点"
+      },
+      {
+        "node_ref": "kp-2.2",
+        "title": "顶点坐标与对称轴"
+      },
+      {
+        "node_ref": "kp-2.3",
+        "title": "二次函数应用题"
+      }
+    ],
+    "bad_materials": [
+      {
+        "node_ref": "kp-2.1",
+        "title": "二次函数图像与顶点"
+      },
+      {
+        "node_ref": "kp-9.9",
+        "title": "不存在的知识点"
+      }
+    ],
+    "class_seed": {
+      "students": [
+        {
+          "username": "student1",
+          "steps": [
+            {
+              "node_ref": "kp-2.1",
+              "status": "DONE",
+              "order_no": 1
+            },
+            {
+              "node_ref": "kp-2.2",
+              "status": "RUNNING",
+              "order_no": 2
+            },
+            {
+              "node_ref": "kp-2.3",
+              "status": "PENDING",
+              "order_no": 3
+            }
+          ],
+          "hints": [
+            {
+              "node_ref": "kp-2.1",
+              "level": 1
+            }
+          ]
+        },
+        {
+          "username": "student2",
+          "steps": [
+            {
+              "node_ref": "kp-2.1",
+              "status": "PENDING",
+              "order_no": 1
+            },
+            {
+              "node_ref": "kp-2.2",
+              "status": "PENDING",
+              "order_no": 2
+            },
+            {
+              "node_ref": "kp-2.3",
+              "status": "PENDING",
+              "order_no": 3
+            }
+          ],
+          "hints": []
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "case_id": "A01-plan-legal-three-step",
+      "area": "plan",
+      "role": "证明合法计划能落库、展开为 3 步，并给出可执行的版本",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "student1",
+        "require_plan_approval": false
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/turns",
+        "body": {
+          "topic": "二次函数图像与顶点",
+          "require_plan_approval": false,
+          "student_id": "student1"
+        },
+        "then": {
+          "method": "POST",
+          "path": "/api/turns/{turn_id}/plan/generate",
+          "body": {
+            "goal": "掌握二次函数图像与顶点",
+            "materials": "fixtures.plan_materials"
+          }
+        }
+      },
+      "expect": {
+        "create_http": 201,
+        "generate_http": 201,
+        "validated": true,
+        "plan_nodes": 3,
+        "plan_edges": 2,
+        "turn_status": "READY",
+        "steps": 3,
+        "plan_source_in": [
+          "model",
+          "materials"
+        ],
+        "event_types": [
+          "PLAN_VALIDATED",
+          "STEP_CREATED"
+        ],
+        "no_error_code": true
+      }
+    },
+    {
+      "case_id": "A02-plan-unknown-node-ref",
+      "area": "plan",
+      "role": "证明白名单是硬边界：不存在的 node_ref 不能进计划、不能落 steps",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "student1",
+        "require_plan_approval": false
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/turns",
+        "body": {
+          "topic": "非法节点验收",
+          "require_plan_approval": false,
+          "student_id": "student1"
+        },
+        "then": {
+          "method": "POST",
+          "path": "/api/turns/{turn_id}/plan/generate",
+          "body": {
+            "goal": "验证白名单",
+            "materials": "fixtures.bad_materials"
+          }
+        }
+      },
+      "expect": {
+        "create_http": 201,
+        "generate_http": 422,
+        "validated": false,
+        "error_code_in": [
+          "PLAN_INVALID",
+          "PLAN_WHITELIST_MISSING",
+          "NODE_REF_UNKNOWN"
+        ],
+        "error_detail_contains": "NODE_REF_UNKNOWN",
+        "turn_status": "DRAFT",
+        "steps": 0,
+        "no_plan_version": true
+      }
+    },
+    {
+      "case_id": "A03-gate-approve",
+      "area": "gate",
+      "role": "证明 opt-in 计划门禁：生成后停在 PENDING_GATE，教师放行后才展开",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "student1",
+        "require_plan_approval": true
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/turns",
+        "body": {
+          "topic": "教师放行验收",
+          "require_plan_approval": true,
+          "student_id": "student1"
+        },
+        "then": [
+          {
+            "method": "POST",
+            "path": "/api/turns/{turn_id}/plan/generate",
+            "body": {
+              "goal": "放行验收",
+              "materials": "fixtures.plan_materials"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/api/turns/{turn_id}/plan/approve",
+            "as": "teacher1",
+            "body": {}
+          }
+        ]
+      },
+      "expect": {
+        "generate_http": 201,
+        "status_after_generate": "PENDING_GATE",
+        "steps_after_generate": 0,
+        "approve_http": 200,
+        "status_after_approve": "READY",
+        "steps_after_approve": 3,
+        "event_types": [
+          "PLAN_VALIDATED",
+          "GATE_RESOLVED",
+          "STEP_CREATED"
+        ]
+      }
+    },
+    {
+      "case_id": "A04-gate-reject-regenerate",
+      "area": "gate",
+      "role": "证明教师驳回可回到 DRAFT，学生改主题后能重新生成，且旧版本被 superseded",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "student1",
+        "require_plan_approval": true
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/turns",
+        "body": {
+          "topic": "驳回重生成验收",
+          "require_plan_approval": true,
+          "student_id": "student1"
+        },
+        "then": [
+          {
+            "method": "POST",
+            "path": "/api/turns/{turn_id}/plan/generate",
+            "body": {
+              "goal": "第一版",
+              "materials": "fixtures.plan_materials"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/api/turns/{turn_id}/plan/reject",
+            "as": "teacher1",
+            "body": {
+              "reason": "目标太宽，缩小到图像与顶点"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/api/turns/{turn_id}/plan/generate",
+            "body": {
+              "goal": "第二版：只保留图像与顶点",
+              "materials": "fixtures.plan_materials"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "reject_http": 200,
+        "status_after_reject": "DRAFT",
+        "old_version_state": "SUPERSEDED",
+        "regenerate_http": 201,
+        "status_after_regenerate": "PENDING_GATE",
+        "version_after_regenerate": 2,
+        "event_types": [
+          "PLAN_REJECTED",
+          "PLAN_VALIDATED"
+        ]
+      }
+    },
+    {
+      "case_id": "A05-hint-ladder",
+      "area": "hint",
+      "role": "证明提示不是一次给答案：L1 方向、L2 定位+思考闸、L3 需先提交思考",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "student1",
+        "turn_status": "RUNNING",
+        "current_step": "kp-2.1"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/turns/{turn_id}/hints",
+        "body": {
+          "node_ref": "kp-2.1"
+        }
+      },
+      "expect": {
+        "hint_1_http": 200,
+        "hint_1_level": 1,
+        "hint_2_http": 200,
+        "hint_2_level": 2,
+        "gate_created_after_2": true,
+        "hint_3_before_reflection_http": 409,
+        "hint_3_after_reflection_http": 200,
+        "hint_3_level": 3,
+        "event_types": [
+          "HINT_SHOWN",
+          "HINT_REJECTED",
+          "GATE_CREATED"
+        ],
+        "no_direct_answer_text": true
+      }
+    },
+    {
+      "case_id": "A06-evaluation-fake-evidence",
+      "area": "evaluation",
+      "role": "证明评价引用假证据会作废+熔断+降级，而不是 500 或静默通过",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "teacher1",
+        "turn_status": "RUNNING",
+        "has_submission": true
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/turns/{turn_id}/evaluations/draft",
+        "body": {
+          "class_id": "cls-c1",
+          "evidence_refs": [
+            "E9"
+          ],
+          "score": 80,
+          "comment": "引用不存在的证据"
+        }
+      },
+      "expect": {
+        "http": 201,
+        "response_evaluation_state": "draft",
+        "response_degraded": true,
+        "response_degrade_reason": "evidence_invalid",
+        "response_score": null,
+        "invalid_refs": [
+          "E9"
+        ],
+        "breaker_state": "OPEN",
+        "student_get_http": 404,
+        "audit_evaluation_state": "invalidated",
+        "event_types": [
+          "EVALUATION_INVALIDATED"
+        ],
+        "no_score_visible_to_student": true
+      }
+    },
+    {
+      "case_id": "A07-class-heat-and-report",
+      "area": "class",
+      "role": "证明班级热力/周报的数字来自事件，不是前端手填",
+      "setup": {
+        "reset_demo_data": true,
+        "apply": "fixtures.class_seed",
+        "teacher_login": "teacher1"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/classes/cls-c1/heatmap",
+        "then": {
+          "method": "GET",
+          "path": "/api/classes/cls-c1/report?days=7"
+        }
+      },
+      "expect": {
+        "heat_http": 200,
+        "node_kp_2_1": {
+          "hint_count": 1,
+          "done": 1,
+          "running": 1,
+          "pending": 1
+        },
+        "report_http": 200,
+        "report_hints": 1,
+        "report_students": 2,
+        "no_frontend_hardcoded_numbers": true
+      }
+    },
+    {
+      "case_id": "A08-assessment-scope",
+      "area": "assessment",
+      "role": "证明前测只考当前计划覆盖的知识点，不会把二次函数题塞给矩阵计划",
+      "setup": {
+        "reset_demo_data": true,
+        "login": "student1",
+        "plan_topic": "矩阵",
+        "plan_nodes": [
+          "kp-1.1",
+          "kp-1.2"
+        ]
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/turns/{turn_id}/assessments"
+      },
+      "expect": {
+        "http": 200,
+        "questions_count": 0,
+        "contains_quadratic_question": false,
+        "ui_message": "该计划暂无匹配前测，可直接开始学习。"
+      }
+    },
+    {
+      "case_id": "A09-teacher-ai-copilot",
+      "area": "copilot",
+      "role": "证明教师 AI 三件套只读、可回退、不写业务状态",
+      "setup": {
+        "reset_demo_data": true,
+        "teacher_login": "teacher1",
+        "class_id": "cls-c1"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/classes/cls-c1/report/ai?days=7",
+        "then": [
+          {
+            "method": "GET",
+            "path": "/api/classes/cls-c1/intervention/kp-2.1"
+          },
+          {
+            "method": "GET",
+            "path": "/api/classes/cls-c1/lesson-draft?topic=下一节课"
+          }
+        ]
+      },
+      "expect": {
+        "report_http": 200,
+        "report_source_in": [
+          "model",
+          "rule"
+        ],
+        "report_fields": [
+          "summary",
+          "findings",
+          "actions"
+        ],
+        "intervention_http": 200,
+        "intervention_fields": [
+          "summary",
+          "hint_levels",
+          "status_counts",
+          "actions"
+        ],
+        "lesson_http": 200,
+        "lesson_fields": [
+          "objectives",
+          "key_points",
+          "questions",
+          "differentiation",
+          "exit_ticket",
+          "evidence"
+        ],
+        "events_written": 0,
+        "turn_status_unchanged": true
+      }
+    }
+  ],
+  "expected_summary": {
+    "case_count": 9,
+    "areas": [
+      "plan",
+      "gate",
+      "hint",
+      "evaluation",
+      "class",
+      "assessment",
+      "copilot"
+    ],
+    "pass_criteria": [
+      "9/9 用例的 HTTP、状态、步骤数、事件类型与 expected 一致",
+      "任一用例失败时，必须能定位到具体 case_id 和字段",
+      "AI 接口允许 source=rule 回退；但字段必须齐全，且不得写业务表",
+      "所有数字可由 API/DB 重新计算，不能只靠截图"
+    ],
+    "not_in_scope": [
+      "真实学生学习效果",
+      "生产环境并发/容量",
+      "云端 RDS/Redis 已开通（初赛只做契约设计）"
+    ]
+  },
+  "run_order": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A05",
+    "A06",
+    "A07",
+    "A08",
+    "A09"
+  ],
+  "boundaries": [
+    "本数据用于验收与演示，不是教学效果实验",
+    "A05/A06 的具体 HTTP 码以当前实现为准；runner 可把 exact 码放进 expected，但不要为了过测改业务语义",
+    "A09 的 source 允许 model 或 rule；模型不可用时规则回退也算通过",
+    "不要手工改 DB 造 A07 的计数；用 fixtures.class_seed 通过 API/事件重建"
+  ],
+  "runner_contract": {
+    "placeholders": {
+      "{turn_id}": "created by the preceding POST /api/turns",
+      "fixtures.plan_materials": "environment.plan_materials",
+      "fixtures.bad_materials": "environment.bad_materials"
+    },
+    "auth": "login with environment.auth; teacher cases use teacher cookie",
+    "assertion": "missing expected keys are not pass; every case must report PASS/FAIL with actual/expected"
+  }
+}

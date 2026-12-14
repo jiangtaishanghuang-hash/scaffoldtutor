@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { apiClient } from '@/api/client'
 import { fetchStudentEvaluation, type EvaluationSummary } from '@/api/evaluations'
 import HintLadder from '@/student/components/HintLadder.vue'
@@ -11,10 +11,16 @@ import SubmissionBox from '@/student/components/SubmissionBox.vue'
 import ProgressPanel from '@/student/components/ProgressPanel.vue'
 import KnowledgeMap from '@/student/components/KnowledgeMap.vue'
 import TrendPanel from '@/student/components/TrendPanel.vue'
-import { getLearningMode, rememberLearningMode } from '@/stores/recentTurns'
+import TextReveal from '@/shared/components/TextReveal.vue'
+import {
+  getLearningMode,
+  listRecentTurns,
+  rememberLearningMode
+} from '@/stores/recentTurns'
 import type { NormalizedError } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
 const learningMode = ref<'class' | 'after_class'>('class')
 
 const chunks = ref<string[]>([])
@@ -24,10 +30,20 @@ const evaluation = ref<EvaluationSummary | null>(null)
 const modelMode = ref<'model' | 'stub' | null>(null)
 const stubReason = ref('')
 const stepBoardRef = ref<InstanceType<typeof StepBoard> | null>(null)
+const activeTab = ref('step')
 
-function onMapSelect(nodeRef: string): void {
-  stepBoardRef.value?.focusNode(nodeRef)
-}
+const CLASS_TABS = [
+  { key: 'step', label: '本步' },
+  { key: 'explain', label: '讲解' },
+  { key: 'submit', label: '提交' }
+]
+const AFTER_TABS = [
+  { key: 'review', label: '评价' },
+  { key: 'progress', label: '进度' },
+  { key: 'map', label: '地图' }
+]
+
+const tabs = computed(() => (learningMode.value === 'class' ? CLASS_TABS : AFTER_TABS))
 
 const modeText = computed(() => {
   if (modelMode.value === 'model') {
@@ -39,6 +55,22 @@ const modeText = computed(() => {
   }
   return reasons[stubReason.value] ?? '桩模式：以下为演示文本'
 })
+
+const modelBadge = computed(() => {
+  if (modelMode.value === null) {
+    return ''
+  }
+  return modelMode.value === 'model' ? '模型生成' : '演示文本'
+})
+
+const topicLabel = computed(() => {
+  const recent = listRecentTurns().find((item) => item.turnId === turnId.value)
+  return recent?.topic?.trim() || '学习回合'
+})
+
+const shortTurnId = computed(() =>
+  turnId.value === '' ? '' : turnId.value.slice(0, 8)
+)
 
 function onMeta(meta: { model_mode: 'model' | 'stub'; reason?: string }): void {
   modelMode.value = meta.model_mode
@@ -65,6 +97,7 @@ watch(turnId, (id) => {
 
 watch(learningMode, (mode) => {
   rememberLearningMode(turnId.value, mode)
+  activeTab.value = mode === 'class' ? 'step' : 'review'
 })
 
 async function loadEvaluation(): Promise<void> {
@@ -117,9 +150,32 @@ function onError(error: NormalizedError): void {
   errorMessage.value = error.message
 }
 
+function goBack(): void {
+  void router.push('/replay')
+}
+
+function switchMode(mode: 'class' | 'after_class'): void {
+  if (learningMode.value === mode) {
+    return
+  }
+  learningMode.value = mode
+}
+
+async function onMapSelect(nodeRef: string): Promise<void> {
+  learningMode.value = 'class'
+  activeTab.value = 'step'
+  await nextTick()
+  stepBoardRef.value?.focusNode(nodeRef)
+}
+
+function submitCurrentStep(): void {
+  void stepBoardRef.value?.activate()
+}
+
 onMounted(() => {
   const id = currentTurnId()
   learningMode.value = getLearningMode(id)
+  activeTab.value = learningMode.value === 'class' ? 'step' : 'review'
   if (id === '') {
     loading.value = false
     errorMessage.value = '未找到相关记录'
@@ -141,185 +197,471 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="page">
-    <div class="page__body">
-      <section class="page__mode-switch" aria-label="学习节奏">
-        <div class="page__mode-buttons">
-          <van-button
-            size="small"
-            :type="learningMode === 'class' ? 'primary' : 'default'"
-            @click="learningMode = 'class'"
-          >
-            课上学习
-          </van-button>
-          <van-button
-            size="small"
-            :type="learningMode === 'after_class' ? 'primary' : 'default'"
-            @click="learningMode = 'after_class'"
-          >
-            课后复习
-          </van-button>
-        </div>
-        <p class="page__mode-hint">
-          {{ learningMode === 'class' ? '按步骤学习并阶段性提交思路。' : '查看教师反馈，修订作业并回看提交历史。' }}
-        </p>
-      </section>
-      <div v-if="loading" class="page__loading">
-        <van-loading size="20px" vertical>正在生成</van-loading>
+  <div class="st-page stream">
+    <header class="st-hero-head stream-head">
+      <div class="st-topbar">
+        <button class="st-topbar__back" type="button" aria-label="返回" @click="goBack">
+          <van-icon name="arrow-left" />
+        </button>
+        <span class="st-topbar__title">本课学习</span>
+        <button class="st-topbar__more" type="button" aria-label="学习记录" @click="goBack">
+          <van-icon name="records-o" />
+        </button>
       </div>
-      <p v-if="modelMode" class="page__mode" :class="`page__mode--${modelMode}`">
-        {{ modeText }}
-      </p>
-      <p v-for="(text, index) in chunks" :key="index" class="page__chunk">
-        {{ text }}
-      </p>
-      <p v-if="errorMessage" class="page__error">{{ errorMessage }}</p>
 
-      <AssessmentCard v-if="turnId !== '' && learningMode === 'class'" :turn-id="turnId" />
+      <div class="stream-head__body">
+        <p class="stream-head__eyebrow">
+          回合 {{ shortTurnId }}
+          <span v-if="modelBadge" class="stream-head__pill">{{ modelBadge }}</span>
+        </p>
+        <h1 class="stream-head__title">{{ topicLabel }}</h1>
+        <p class="stream-head__sub">
+          {{ learningMode === 'class' ? '跟着步骤走，每一步都能回头看' : '看评价、看作答轨迹，把这次学明白' }}
+        </p>
+      </div>
 
-      <StepBoard v-if="learningMode === 'class'" ref="stepBoardRef" :turn-id="turnId" />
+      <div class="stream-mode" role="tablist" aria-label="学习节奏">
+        <button
+          type="button"
+          class="stream-mode__item"
+          :class="{ 'stream-mode__item--on': learningMode === 'class' }"
+          role="tab"
+          :aria-selected="learningMode === 'class'"
+          @click="switchMode('class')"
+        >
+          课上学习
+        </button>
+        <button
+          type="button"
+          class="stream-mode__item"
+          :class="{ 'stream-mode__item--on': learningMode === 'after_class' }"
+          role="tab"
+          :aria-selected="learningMode === 'after_class'"
+          @click="switchMode('after_class')"
+        >
+          课后复习
+        </button>
+      </div>
+    </header>
 
-      <StudentConfirmedPath v-if="turnId !== '' && learningMode === 'after_class'" :turn-id="turnId" />
-
-      <SubmissionBox
-        v-if="turnId !== ''"
-        :turn-id="turnId"
-        :mode="learningMode"
-      />
-
-      <ProgressPanel v-if="turnId !== '' && learningMode === 'after_class'" :turn-id="turnId" />
-
-      <KnowledgeMap
-        v-if="turnId !== '' && learningMode === 'after_class'"
-        :turn-id="turnId"
-        @select="onMapSelect"
-      />
-
-      <TrendPanel v-if="turnId !== '' && learningMode === 'after_class'" :turn-id="turnId" />
-
-      <section v-if="evaluation && learningMode === 'after_class'" class="page__eval">
-        <div class="page__eval-head">
-          <h3 class="page__eval-title">教师评价</h3>
-          <span class="page__eval-score">{{ evaluation.score }} 分</span>
+    <div class="st-sheet stream-sheet">
+      <div class="st-content stream-body">
+        <div class="st-tabs stream-tabs" role="tablist">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            class="st-tab"
+            :class="{ 'st-tab--active': activeTab === tab.key }"
+            role="tab"
+            :aria-selected="activeTab === tab.key"
+            @click="activeTab = tab.key"
+          >
+            {{ tab.label }}
+          </button>
         </div>
-        <p v-if="evaluation.comment" class="page__eval-text">
-          {{ evaluation.comment }}
-        </p>
-        <p v-if="evaluation.feedback" class="page__eval-text page__eval-text--weak">
-          {{ evaluation.feedback }}
-        </p>
-        <p class="page__eval-refs">
-          依据：{{ evaluation.evidenceRefs.join('、') || '无' }}
-        </p>
-      </section>
 
-      <HintLadder v-if="turnId !== '' && learningMode === 'class'" :turn-id="turnId" />
+        <!-- 课上 · 本步：学习任务中心 -->
+        <template v-if="learningMode === 'class' && activeTab === 'step'">
+          <section class="st-card task-center">
+            <div class="task-center__head">
+              <span class="task-center__eyebrow">学习任务中心</span>
+              <span class="st-tag st-tag--primary">今日任务</span>
+            </div>
+            <h2 class="task-center__title">{{ topicLabel }}</h2>
+            <p class="task-center__criteria">
+              完成标准：走完全部步骤 → 提交 1 份复盘 → 收到教师评价
+            </p>
+          </section>
+          <AssessmentCard :turn-id="turnId" />
+          <StepBoard ref="stepBoardRef" :turn-id="turnId" />
+          <section class="task-center__assistant">
+            <div class="task-center__assistant-head">
+              <span class="task-center__assistant-badge">提示助手</span>
+              <span class="task-center__assistant-sub">卡点提示 · 先给方向，再给线索</span>
+            </div>
+            <HintLadder :turn-id="turnId" />
+          </section>
+        </template>
+
+        <!-- 课上 · 讲解 -->
+        <template v-else-if="learningMode === 'class' && activeTab === 'explain'">
+          <div v-if="loading" class="stream-loading">
+            <van-loading size="20px" vertical>正在生成讲解</van-loading>
+          </div>
+          <p v-if="modelMode" class="stream-mode-tag" :class="`stream-mode-tag--${modelMode}`">
+            {{ modeText }}
+          </p>
+          <p v-if="errorMessage" class="stream-error">{{ errorMessage }}</p>
+          <article v-if="chunks.length > 0" class="st-card stream-explain">
+            <p
+              v-for="(text, index) in chunks"
+              :key="index"
+              class="stream-explain__para"
+            >
+              {{ text }}
+            </p>
+            <p v-if="loading" class="stream-explain__cursor">
+              <van-loading size="14px">继续生成…</van-loading>
+            </p>
+          </article>
+          <p v-else-if="!loading && !errorMessage" class="stream-hint">
+            这一回合还没有讲解内容：计划被放行后，讲解会按步骤逐步生成。
+          </p>
+        </template>
+
+        <!-- 课上 · 提交 -->
+        <template v-else-if="learningMode === 'class' && activeTab === 'submit'">
+          <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" mode="class" />
+        </template>
+
+        <!-- 课后 · 评价 -->
+        <template v-else-if="activeTab === 'review'">
+          <section v-if="evaluation" class="st-card stream-eval">
+            <div class="stream-eval__head">
+              <div>
+                <p class="stream-eval__eyebrow">教师评价</p>
+                <h3 class="stream-eval__title">
+                  {{ evaluation.comment ? '这次做得不错' : '评价已确认' }}
+                </h3>
+              </div>
+              <span class="st-num stream-eval__score">{{ evaluation.score }}<small>分</small></span>
+            </div>
+            <p v-if="evaluation.comment" class="stream-eval__text">
+              <TextReveal :text="evaluation.comment" :step="10" />
+            </p>
+            <p v-if="evaluation.feedback" class="stream-eval__text stream-eval__text--weak">
+              {{ evaluation.feedback }}
+            </p>
+            <div class="stream-eval__refs">
+              <span class="stream-eval__refs-label">依据</span>
+              <span>{{ evaluation.evidenceRefs.join('、') || '无' }}</span>
+            </div>
+          </section>
+          <section v-else class="st-empty">
+            <van-icon name="comment-o" class="st-empty__icon" />
+            <p class="st-empty__title">评价还没确认</p>
+            <p class="st-empty__hint">教师确认后，分数与讲评会出现在这里。</p>
+          </section>
+          <SubmissionBox v-if="turnId !== ''" :turn-id="turnId" mode="after_class" />
+          <StudentConfirmedPath v-if="turnId !== ''" :turn-id="turnId" />
+        </template>
+
+        <!-- 课后 · 进度 -->
+        <template v-else-if="activeTab === 'progress'">
+          <ProgressPanel v-if="turnId !== ''" :turn-id="turnId" />
+          <TrendPanel v-if="turnId !== ''" :turn-id="turnId" />
+        </template>
+
+        <!-- 课后 · 地图 -->
+        <template v-else-if="activeTab === 'map'">
+          <KnowledgeMap v-if="turnId !== ''" :turn-id="turnId" @select="onMapSelect" />
+        </template>
+      </div>
     </div>
-  </section>
+
+    <div
+      v-if="learningMode === 'class' && activeTab === 'step' && stepBoardRef?.hasCurrent"
+      class="st-bottom-action stream-action"
+    >
+      <button
+        class="st-btn stream-action__btn"
+        type="button"
+        :disabled="!stepBoardRef?.canAct"
+        @click="submitCurrentStep"
+      >
+        {{ stepBoardRef?.busy ? '提交中…' : stepBoardRef?.actionLabel }}
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.page {
-  min-height: 100%;
-  box-sizing: border-box;
-  padding: 16px;
+.stream {
+  padding-bottom: 88px;
 }
-.page__body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.stream-head {
+  padding-bottom: 0;
 }
-.page__mode-switch {
+.stream-head__body {
+  padding: 4px 16px 14px;
+}
+.stream-head__eyebrow {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+.stream-head__pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 11px;
+}
+.stream-head__title {
+  margin: 6px 0 0;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.stream-head__sub {
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stream-mode {
+  display: flex;
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid #ebedf0;
+  margin: 2px 16px 14px;
+  padding: 3px;
   border-radius: 12px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.16);
 }
-.page__mode-buttons {
+.stream-mode__item {
+  flex: 1;
+  padding: 8px 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--st-duration-fast) var(--st-ease-standard),
+    color var(--st-duration-fast) var(--st-ease-standard);
+}
+.stream-mode__item--on {
+  background: #fff;
+  color: var(--st-primary);
+  font-weight: 600;
+}
+.stream-sheet {
+  margin-top: -16px;
+}
+.stream-body {
+  padding-top: 8px;
+}
+/* 页签内容切换：新挂载的块淡入 + 上移 8px，页签条本身不动。 */
+.stream-body > :not(.stream-tabs) {
+  animation: stream-panel-in var(--st-duration-base) var(--st-ease-decelerate) both;
+}
+@keyframes stream-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.stream-tabs {
+  margin-bottom: 12px;
+}
+
+/* ---- 学习任务中心 ---- */
+.task-center {
+  border: 1px solid rgba(40, 120, 229, 0.18);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(40, 120, 229, 0.12), transparent 55%),
+    var(--st-bg-card);
+}
+
+.task-center__head {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
-.page__mode-hint {
-  margin: 0;
+
+.task-center__eyebrow {
+  color: var(--st-primary);
   font-size: 12px;
-  color: #646566;
+  font-weight: 600;
+  letter-spacing: 0.4px;
 }
-.page__loading {
-  display: flex;
-  justify-content: center;
-  padding: 24px 0;
-  color: #969799;
+
+.task-center__title {
+  margin: 6px 0 4px;
+  color: var(--st-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
 }
-.page__chunk {
+
+.task-center__criteria {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.7;
-  color: #323233;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.page__error {
-  margin: 0;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: #ee0a24;
-  background: #fff1f0;
-  border-radius: 6px;
-}
-.page__mode {
-  margin: 0;
-  align-self: flex-start;
-  padding: 4px 10px;
+  color: var(--st-text-secondary);
   font-size: 12px;
   line-height: 1.6;
-  border-radius: 999px;
 }
-.page__mode--model {
-  color: #07c160;
-  background: #f0fff5;
-  border: 1px solid #b7ebc6;
-}
-.page__mode--stub {
-  color: #ad6800;
-  background: #fffbe6;
-  border: 1px solid #ffe58f;
-}
-.page__eval {
-  padding: 14px;
-  border: 1px solid #ebedf0;
-  border-radius: 12px;
-  background: #fff;
-}
-.page__eval-head {
+
+.task-center__assistant {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 8px;
 }
-.page__eval-title {
-  margin: 0;
-  font-size: 16px;
-  color: #323233;
+
+.task-center__assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.page__eval-score {
-  font-size: 18px;
+
+.task-center__assistant-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--st-primary);
+  color: #fff;
+  font-size: 11px;
   font-weight: 600;
-  color: #1989fa;
 }
-.page__eval-text {
-  margin: 8px 0 0;
-  font-size: 14px;
-  line-height: 1.7;
-  color: #323233;
+
+.task-center__assistant-sub {
+  color: var(--st-text-secondary);
+  font-size: 11px;
 }
-.page__eval-text--weak {
-  color: #646566;
+
+.stream-loading {
+  display: flex;
+  justify-content: center;
+  padding: 28px 0;
+  color: var(--st-text-secondary);
 }
-.page__eval-refs {
-  margin: 8px 0 0;
+.stream-mode-tag {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
   font-size: 12px;
-  color: #969799;
+  line-height: 1.6;
+}
+.stream-mode-tag--model {
+  background: var(--st-success-light);
+  color: var(--st-success);
+}
+.stream-mode-tag--stub {
+  background: var(--st-warning-light);
+  color: var(--st-warning);
+}
+.stream-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--st-danger-light);
+  color: var(--st-danger);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.stream-hint {
+  margin: 0;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.stream-explain {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stream-explain__para {
+  margin: 0;
+  color: var(--st-text-primary);
+  font-size: 15px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+  animation: stream-chunk-in 160ms var(--st-ease-standard) both;
+}
+/* SSE 每来一段只做 4px 上移+淡入；不做逐字打字机，避免长文本卡顿。 */
+@keyframes stream-chunk-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.stream-explain__cursor {
+  margin: 0;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+}
+.stream-eval__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.stream-eval__eyebrow {
+  margin: 0;
+  color: var(--st-text-secondary);
+  font-size: 12px;
+}
+.stream-eval__title {
+  margin: 4px 0 0;
+  color: var(--st-text-primary);
+  font-size: 17px;
+  font-weight: 600;
+}
+.stream-eval__score {
+  color: var(--st-primary);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+.stream-eval__score small {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.stream-eval__text {
+  margin: 10px 0 0;
+  color: var(--st-text-primary);
+  font-size: 14px;
+  line-height: 1.75;
+}
+.stream-eval__text--weak {
+  color: var(--st-text-regular);
+}
+.stream-eval__refs {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--st-border-lighter);
+  color: var(--st-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.stream-eval__refs-label {
+  flex: none;
+  color: var(--st-text-placeholder);
+}
+.stream-action {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  z-index: 6;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 430px;
+  margin: 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #fff 30%);
+  transform: translateX(-50%);
+}
+.stream-action__btn {
+  width: 100%;
 }
 </style>

@@ -14,6 +14,7 @@ from evaluations.enums import (
 from evaluations.errors import EvaluationError
 from evaluations.models import BreakerRow, EvaluationDraftOutcome, EvaluationRow
 from evaluations.models import EvidenceRef
+from evaluations.model_draft import ModelDraft
 from scheduler.enums import TurnEvent
 from scheduler.events import append_event_in_txn
 
@@ -153,6 +154,7 @@ def generate_draft(
     score: int | None = None,
     comment: str | None = None,
     feedback: str | None = None,
+    model_draft: ModelDraft | None = None,
 ) -> EvaluationDraftOutcome:
     """生成一份草稿；三条路径见规格 5.2 / 5.3。
 
@@ -259,9 +261,14 @@ def generate_draft(
         )
 
     done, total, pending = _step_progress(conn, turn_id)
+    model = model_draft if model_draft is not None and model_draft.refs == refs else None
     draft_score = score if score is not None else (
         0 if total == 0 else round(done * 100 / total)
     )
+    if model is not None and score is None:
+        draft_score = model.score
+    draft_comment = comment or (model.comment if model is not None else _default_comment(refs, done, total))
+    draft_feedback = feedback or (model.feedback if model is not None else _default_feedback(done, total, pending))
     row = store.insert_evaluation(
         conn,
         evaluation_id=str(uuid.uuid4()),
@@ -269,8 +276,8 @@ def generate_draft(
         state=EvaluationState.DRAFT,
         source=EvaluationSource.AI,
         score=draft_score,
-        comment=comment or _default_comment(refs, done, total),
-        feedback=feedback or _default_feedback(done, total, pending),
+        comment=draft_comment,
+        feedback=draft_feedback,
         evidence_refs=refs,
         evidence_pins=_evidence_pins(catalog, refs),
         invalidated_reason=None,

@@ -17,6 +17,7 @@ interface TurnStepsDto {
   steps: {
     step_id: string
     node_ref: string
+    node_title: string
     status: string
     order_no: number
     created_at: string
@@ -37,6 +38,7 @@ export interface StepProgress {
 export interface TurnStep {
   stepId: string
   nodeRef: string
+  nodeTitle: string
   status: string
   orderNo: number
   createdAt: string
@@ -89,6 +91,7 @@ export async function fetchTurnSteps(
       steps: (data.steps ?? []).map((step) => ({
         stepId: step.step_id,
         nodeRef: step.node_ref,
+        nodeTitle: step.node_title ?? '',
         status: step.status,
         orderNo: step.order_no,
         createdAt: step.created_at

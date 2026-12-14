@@ -127,8 +127,14 @@ def build_matrix(
 
     course = list(_course_nodes())
     known = {ref for ref, _ in course}
-    extra = sorted({node_ref for _, node_ref in table} - known)
-    nodes = tuple(course) + tuple((ref, ref) for ref in extra)
+    observed = {node_ref for _, node_ref in table}
+    if observed and not (observed & known):
+        # 全班计划都不在课程图谱里：只显示实际出现的计划节点，
+        # 不用整门课程把表格填满。
+        nodes = tuple((ref, ref) for ref in sorted(observed))
+    else:
+        extra = sorted(observed - known)
+        nodes = tuple(course) + tuple((ref, ref) for ref in extra)
 
     students: list[MatrixRow] = []
     for student_id, display_name in _students(conn, class_id):

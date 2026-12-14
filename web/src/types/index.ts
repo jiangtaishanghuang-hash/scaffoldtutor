@@ -1,4 +1,4 @@
-export type RouteKey = 'taskBoard' | 'study' | 'profile'
+export type RouteKey = 'taskBoard' | 'weekly' | 'replay' | 'profile'
 
 export interface PageMeta {
   key: RouteKey

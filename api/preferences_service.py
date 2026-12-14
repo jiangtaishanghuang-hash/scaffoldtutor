@@ -13,6 +13,8 @@ ALLOWED_EXPLANATION_STYLES = frozenset(
 )
 ALLOWED_SESSION_MINUTES = frozenset({15, 30, 45})
 MAX_LEARNING_GOAL_LENGTH = 500
+MAX_HABIT_TEXT_LENGTH = 1000
+MAX_HABIT_FACTORS = 6
 
 
 class PreferenceErrorCode(StrEnum):
@@ -40,6 +42,8 @@ def update_preferences(
     explanation_style: str,
     session_minutes: int,
     learning_goal: str,
+    habit_text: str = "",
+    habit_factors: list[dict[str, object]] | None = None,
     now: datetime | None = None,
 ) -> store.UserPreferences:
     if explanation_style not in ALLOWED_EXPLANATION_STYLES:
@@ -67,6 +71,24 @@ def update_preferences(
             f"learning goal must be at most {MAX_LEARNING_GOAL_LENGTH} characters",
         )
 
+    if not isinstance(habit_text, str):
+        raise PreferenceError(
+            PreferenceErrorCode.INVALID_LEARNING_GOAL,
+            "habit text must be text",
+        )
+    habit_text = habit_text.strip()
+    if len(habit_text) > MAX_HABIT_TEXT_LENGTH:
+        raise PreferenceError(
+            PreferenceErrorCode.INVALID_LEARNING_GOAL,
+            f"habit text must be at most {MAX_HABIT_TEXT_LENGTH} characters",
+        )
+    factors = list(habit_factors or [])
+    if len(factors) > MAX_HABIT_FACTORS or any(not isinstance(item, dict) for item in factors):
+        raise PreferenceError(
+            PreferenceErrorCode.INVALID_LEARNING_GOAL,
+            "habit factors must be a list of at most six objects",
+        )
+
     updated_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     return store.save_preferences(
         conn,
@@ -75,6 +97,8 @@ def update_preferences(
             explanation_style=explanation_style,
             session_minutes=session_minutes,
             learning_goal=goal,
+            habit_text=habit_text,
+            habit_factors=tuple(factors),
             updated_at=updated_at.isoformat(),
         ),
     )

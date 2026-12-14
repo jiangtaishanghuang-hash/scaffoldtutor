@@ -1,0 +1,25 @@
+from __future__ import annotations
+import json, sys, time, urllib.request
+sys.path.insert(0,'tools')
+from cdp_tutor_shot import CDP, read_env_password
+BASE='http://127.0.0.1:9340'
+created=json.loads(urllib.request.urlopen(urllib.request.Request(BASE+'/json/new?url=about:blank',method='PUT')).read())
+cdp=CDP(created['webSocketDebuggerUrl'])
+for m in ('Page.enable','Runtime.enable'): cdp.call(m)
+cdp.call('Emulation.setDeviceMetricsOverride',{'width':1440,'height':900,'deviceScaleFactor':1,'mobile':False})
+cdp.call('Page.navigate',{'url':'http://127.0.0.1:8080/#/login'}); time.sleep(1.2)
+pw=read_env_password()
+cdp.eval("fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'student1',password:"+json.dumps(pw)+"})}).then(r=>r.status)")
+cdp.call('Page.navigate',{'url':'http://127.0.0.1:8080/#/profile'}); time.sleep(2.2)
+def text(): return cdp.eval("document.querySelector('.profile-pref__summary')?.innerText || ''")
+def click_label(label): return cdp.eval("(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim()==="+json.dumps(label)+");if(!b)return false;b.click();return true})()")
+print('before', '15 分钟' in text())
+print('open', click_label('修改')); time.sleep(.4)
+print('cancel-30', click_label('30 分钟')); time.sleep(.2); print('cancel', click_label('取消')); time.sleep(.5)
+print('after-cancel', '15 分钟' in text(), '30 分钟' in text())
+print('open2', click_label('修改')); time.sleep(.4); click_label('30 分钟'); time.sleep(.2)
+print('save30', click_label('保存这一轮')); time.sleep(1.2)
+print('after-save30', '30 分钟' in text())
+print('restore-open', click_label('修改')); time.sleep(.4); click_label('15 分钟'); time.sleep(.2)
+print('save15', click_label('保存这一轮')); time.sleep(1.2)
+print('after-restore', '15 分钟' in text())

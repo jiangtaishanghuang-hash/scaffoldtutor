@@ -14,6 +14,7 @@ from api.routes import (
     assessments,
     auth,
     class_report,
+    teacher_copilot,
     class_matrix,
     classes,
     evaluations,
@@ -22,6 +23,7 @@ from api.routes import (
     hints,
     kb,
     knowledge_map,
+    mastery,
     path_adjustments,
     plan_versions,
     preferences,
@@ -121,5 +123,7 @@ app.include_router(path_adjustments.router)
 app.include_router(path_adjustments.decisions_router)
 app.include_router(knowledge_map.router)
 app.include_router(class_report.router)
+app.include_router(teacher_copilot.router)
 app.include_router(class_matrix.router)
+app.include_router(mastery.router)
 register_exception_handlers(app)

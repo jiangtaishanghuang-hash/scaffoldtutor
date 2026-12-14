@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import TabbarNav from '@/shared/components/TabbarNav.vue'
+import CelebrationOverlay from '@/shared/components/CelebrationOverlay.vue'
 import { pageMetas } from '@/router'
 import type { RouteKey } from '@/types'
 
-defineProps<{ title: string }>()
+const props = defineProps<{ title: string }>()
 
+const route = useRoute()
 const router = useRouter()
+
+// 学生端首页 / 学习 / 我的 / 回合页各自绘制专属头部（问候、蓝色头图、返回栏），
+// 路由 meta.header === false 时 AppShell 不再叠加白底 44px 标题栏。
+const showHeader = computed(() => route.meta.header !== false)
+const showTabbar = computed(() => route.meta.tabbar !== false)
 
 function onNavigate(key: RouteKey): void {
   const target = pageMetas.find((meta) => meta.key === key)
@@ -18,13 +26,14 @@ function onNavigate(key: RouteKey): void {
 
 <template>
   <div class="app-shell">
-    <header class="app-shell__header">
-      <span class="app-shell__title">{{ title }}</span>
+    <header v-if="showHeader" class="app-shell__header">
+      <span class="app-shell__title">{{ props.title }}</span>
     </header>
     <main class="app-shell__content">
       <slot />
     </main>
-    <TabbarNav @navigate="onNavigate" />
+    <TabbarNav v-if="showTabbar" @navigate="onNavigate" />
+    <CelebrationOverlay />
   </div>
 </template>
 
@@ -34,7 +43,7 @@ function onNavigate(key: RouteKey): void {
   flex-direction: column;
   height: 100vh;
   height: 100dvh;
-  background: #f7f8fa;
+  background: var(--st-bg-page);
 }
 .app-shell__header {
   flex: none;
@@ -44,13 +53,13 @@ function onNavigate(key: RouteKey): void {
   box-sizing: content-box;
   height: 44px;
   padding-top: env(safe-area-inset-top);
-  background: #fff;
-  border-bottom: 1px solid #ebedf0;
+  background: var(--st-bg-card);
+  border-bottom: 1px solid var(--st-border-lighter);
 }
 .app-shell__title {
   font-size: 16px;
   font-weight: 600;
-  color: #323233;
+  color: var(--st-text-primary);
 }
 .app-shell__content {
   flex: 1 1 auto;

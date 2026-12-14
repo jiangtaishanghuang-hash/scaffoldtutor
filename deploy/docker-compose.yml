@@ -3,7 +3,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: scaffoldtutor-backend:0.1
+    image: scaffoldtutor-backend:0.6
+    container_name: scaffoldtutor-backend
     env_file:
       - .env
     environment:
@@ -20,12 +21,23 @@ services:
     build:
       context: ..
       dockerfile: deploy/web.Dockerfile
-    image: scaffoldtutor-web:0.1
+    image: scaffoldtutor-web:0.6
+    container_name: scaffoldtutor-web
     ports:
-      # 宿主机 80 已被 Dify 的 nginx 占用，这里改用 8080；如无冲突可改回 "80:80"
-      - "8080:80"
+      # 宿主机 80 已被 Dify 的 nginx 占用，这里改用 8080/8081。
+      # 同一套前端，仅做入口分离；Cookie 不按端口隔离，双端并行仍需不同域名/子域。
+      - "8080:80" # 学生端 http://127.0.0.1:8080
+      - "8081:80" # 教师端 http://127.0.0.1:8081
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # /health 由 nginx 反代到 backend；web 能返回 200 才说明前后端都通
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
 
 volumes:

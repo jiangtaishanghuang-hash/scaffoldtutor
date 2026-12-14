@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "source": "scripts/demo_walkthrough.py::PLAN",
+  "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+  "cases": [
+    {
+      "case_id": "l2-legal-demo-chain",
+      "kind": "legal",
+      "plan": {
+        "plan_id": "plan-demo-1",
+        "nodes": [
+          {"node_id": "n-1", "node_ref": "kp-2.1", "title": "二次函数定义与图像"},
+          {"node_id": "n-2", "node_ref": "kp-2.2", "title": "开口方向与顶点"},
+          {"node_id": "n-3", "node_ref": "kp-2.3", "title": "最值与实际应用"}
+        ],
+        "dependencies": [
+          {"from_node": "n-1", "to_node": "n-2"},
+          {"from_node": "n-2", "to_node": "n-3"}
+        ]
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": true}
+    },
+    {
+      "case_id": "l2-legal-minimal",
+      "kind": "legal",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "kp-2.1", "title": "二次函数定义与图像"}],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": true}
+    },
+    {
+      "case_id": "l2-legal-parallel",
+      "kind": "legal",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [
+          {"node_id": "n-1", "node_ref": "kp-2.1"},
+          {"node_id": "n-2", "node_ref": "kp-2.2"},
+          {"node_id": "n-3", "node_ref": "kp-2.3"}
+        ],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": true}
+    },
+    {
+      "case_id": "l2-legal-two-nodes",
+      "kind": "legal",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [
+          {"node_id": "n-1", "node_ref": "kp-2.1"},
+          {"node_id": "n-2", "node_ref": "kp-2.3"}
+        ],
+        "dependencies": [{"from_node": "n-1", "to_node": "n-2"}]
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": true}
+    },
+    {
+      "case_id": "l2-unknown-first",
+      "kind": "illegal_l2",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "kp-9.9"}],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_UNKNOWN", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-unknown-middle",
+      "kind": "illegal_l2",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [
+          {"node_id": "n-1", "node_ref": "kp-2.1"},
+          {"node_id": "n-2", "node_ref": "kp-9.9"},
+          {"node_id": "n-3", "node_ref": "kp-2.3"}
+        ],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_UNKNOWN", "location": "nodes[1]"}
+    },
+    {
+      "case_id": "l2-unknown-case-sensitive",
+      "kind": "illegal_l2",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "KP-2.1"}],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_UNKNOWN", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-ref-blank",
+      "kind": "illegal_l2",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": ""}],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_BLANK", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-ref-spaces",
+      "kind": "illegal_l2",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "   "}],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_BLANK", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-empty-whitelist",
+      "kind": "config",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "kp-2.1"}],
+        "dependencies": []
+      },
+      "whitelist": [],
+      "expected": {"ok": false, "code": "CONFIG_EMPTY_WHITELIST", "location": "workflow"}
+    },
+    {
+      "case_id": "l2-blank-whitelist",
+      "kind": "config",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "kp-2.1"}],
+        "dependencies": []
+      },
+      "whitelist": ["   "],
+      "expected": {"ok": false, "code": "CONFIG_EMPTY_WHITELIST", "location": "workflow"}
+    },
+    {
+      "case_id": "l2-none-whitelist",
+      "kind": "config",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "kp-2.1"}],
+        "dependencies": []
+      },
+      "whitelist": null,
+      "expected": {"raises": "ValidatorConfigError"}
+    },
+    {
+      "case_id": "l2-unknown-before-dangling",
+      "kind": "short_circuit",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "n-1", "node_ref": "kp-9.9"}],
+        "dependencies": [{"from_node": "n-1", "to_node": "ghost"}]
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_UNKNOWN", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-unknown-before-cycle",
+      "kind": "short_circuit",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [
+          {"node_id": "n-1", "node_ref": "kp-9.9"},
+          {"node_id": "n-2", "node_ref": "kp-2.2"},
+          {"node_id": "n-3", "node_ref": "kp-2.3"}
+        ],
+        "dependencies": [
+          {"from_node": "n-1", "to_node": "n-2"},
+          {"from_node": "n-2", "to_node": "n-3"},
+          {"from_node": "n-3", "to_node": "n-1"}
+        ]
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_REF_UNKNOWN", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-blank-id-before-unknown",
+      "kind": "short_circuit",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [{"node_id": "   ", "node_ref": "kp-9.9"}],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_ID_BLANK", "location": "nodes[0]"}
+    },
+    {
+      "case_id": "l2-duplicate-id-before-unknown",
+      "kind": "short_circuit",
+      "plan": {
+        "plan_id": "p-l2-demo",
+        "nodes": [
+          {"node_id": "n-1", "node_ref": "kp-2.1"},
+          {"node_id": "n-1", "node_ref": "kp-9.9"}
+        ],
+        "dependencies": []
+      },
+      "whitelist": ["kp-2.1", "kp-2.2", "kp-2.3"],
+      "expected": {"ok": false, "code": "NODE_ID_DUPLICATE", "location": "nodes[1]"}
+    }
+  ]
+}

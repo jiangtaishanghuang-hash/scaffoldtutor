@@ -19,11 +19,12 @@ from starlette.concurrency import run_in_threadpool
 
 from api.auth.audit import log_auth_event
 from api.auth.dependencies import get_principal, require_student, require_teacher
-from api.auth.models import Principal
+from api.auth.models import Principal, Role
 from api.auth.scope import turn_scope
 from api.db import get_connection
 from api.errors import ApiError, error_body
 from api.preferences_service import get_preferences
+from mastery import service as mastery_service
 from api.mock_stream import CHUNK_INTERVAL_MS, build_chunks
 from api.schemas import (
     CurrentPlanBody,
@@ -35,6 +36,9 @@ from api.schemas import (
     PlanRejectResponse,
     StepProgressResponse,
     TeacherTurnItem,
+    TutorChatRequest,
+    TutorChatResponse,
+    TurnAdviceResponse,
     TeacherTurnListResponse,
     TurnCreateRequest,
     TurnDetailEvents,
@@ -49,6 +53,8 @@ from api.schemas import (
 )
 from api.sse_codec import encode_chunk, encode_done, encode_error, encode_meta
 from agents.schemas import resolve as resolve_schema
+from api.advice import AdviceError, generate_advice
+from api.tutor import TutorError, ask_tutor
 from infra.model_http import ModelResponse, OpenAICompatHttpClient
 from lightweight.cache import ResultCache
 from lightweight.config import LightweightConfig, load_config, negative_cache_settings
@@ -123,6 +129,16 @@ _REJECT_PLAN_CONTENT = json.dumps(
 
 def _get_model_client() -> OpenAICompatHttpClient:
     """模型客户端唯一注入点；测试通过替换本函数注入替身，禁止真实网络调用。"""
+    return OpenAICompatHttpClient()
+
+
+def _get_tutor_client() -> OpenAICompatHttpClient:
+    """学习助手模型客户端注入点；与计划模型共用同一传输实现。"""
+    return OpenAICompatHttpClient()
+
+
+def _get_advice_client() -> OpenAICompatHttpClient:
+    """学习建议模型客户端注入点；测试可替换，禁止真实网络调用。"""
     return OpenAICompatHttpClient()
 
 
@@ -382,6 +398,30 @@ class _TurnDetail:
     steps: list[dict[str, object]]
 
 
+def _plan_node_titles(payload: object) -> dict[str, list[str]]:
+    """PLAN_VALIDATED 里的 node_ref -> 按节点顺序排列的标题队列。
+
+    同一知识点可以有多个步骤（复习/检查点会复制 node_ref），不能再用
+    ``dict[ref] = title`` 把前面的标题覆盖掉。只用于展示，不参与状态。
+    """
+    if isinstance(payload, str):
+        payload = _decode_payload(payload)
+    if not isinstance(payload, dict):
+        return {}
+    nodes = payload.get("nodes")
+    if not isinstance(nodes, list):
+        return {}
+    titles: dict[str, list[str]] = {}
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        ref = str(node.get("node_ref") or "").strip()
+        title = str(node.get("title") or "").strip()
+        if ref:
+            titles.setdefault(ref, []).append(title)
+    return titles
+
+
 def _read_turn_detail(turn_id: str, principal: Principal) -> _TurnDetail | None:
     clause = turn_scope(principal)
     sql = (
@@ -416,6 +456,27 @@ def _read_turn_detail(turn_id: str, principal: Principal) -> _TurnDetail | None:
                 "FROM steps WHERE turn_id = ? ORDER BY order_no ASC",
                 (turn_id,),
             ).fetchall()
+            node_titles = {
+                ref: list(titles)
+                for ref, titles in _plan_node_titles(
+                    latest_plan["payload"] if latest_plan is not None else None
+                ).items()
+            }
+            step_views: list[dict[str, object]] = []
+            for step in step_rows:
+                ref = str(step["node_ref"])
+                candidates = node_titles.get(ref, [])
+                title = candidates.pop(0) if candidates else ""
+                step_views.append(
+                    {
+                        "step_id": str(step["step_id"]),
+                        "node_ref": ref,
+                        "node_title": title,
+                        "status": str(step["status"]),
+                        "order_no": int(step["order_no"]),
+                        "created_at": str(step["created_at"]),
+                    }
+                )
             return _TurnDetail(
                 turn_id=str(row["turn_id"]),
                 student_id=str(row["student_id"]),
@@ -427,16 +488,7 @@ def _read_turn_detail(turn_id: str, principal: Principal) -> _TurnDetail | None:
                 event_count=int(counts["total"]),
                 last_seq=int(counts["last_seq"]),
                 gate_status=None if gate is None else str(gate["state"]),
-                steps=[
-                    {
-                        "step_id": str(step["step_id"]),
-                        "node_ref": str(step["node_ref"]),
-                        "status": str(step["status"]),
-                        "order_no": int(step["order_no"]),
-                        "created_at": str(step["created_at"]),
-                    }
-                    for step in step_rows
-                ],
+                steps=step_views,
             )
         finally:
             conn.close()
@@ -633,11 +685,98 @@ def generate_turn_plan(
     )
 
 
+@router.post(
+    "/{turn_id}/assistant/chat",
+    response_model=TutorChatResponse,
+)
+def tutor_chat(
+    turn_id: str,
+    payload: TutorChatRequest,
+    principal: Annotated[Principal, Depends(require_student)],
+) -> TutorChatResponse:
+    """学生端计划感知问答：只读当前计划，不写库、不迁移状态。"""
+    clause = turn_scope(principal)
+    try:
+        conn = get_connection()
+        try:
+            turn_row = service.load_scoped_turn(
+                conn, turn_id, clause.sql_fragment, clause.params
+            )
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    if turn_row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+
+    try:
+        answer = ask_tutor(
+            turn_id=turn_id,
+            node_ref=payload.node_ref,
+            message=payload.message,
+            history=payload.history,
+            client=_get_tutor_client(),
+        )
+    except TutorError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+
+    return TutorChatResponse(
+        reply=answer.reply,
+        model_id=answer.model_id,
+        node_ref=answer.node_ref,
+        node_title=answer.node_title,
+        plan_version=answer.plan_version,
+        suggestions=answer.suggestions,
+    )
+
+
+@router.post("/{turn_id}/advice", response_model=TurnAdviceResponse)
+def turn_advice(
+    turn_id: str,
+    principal: Annotated[Principal, Depends(require_student)],
+) -> TurnAdviceResponse:
+    """基于当前计划、步骤与学习偏好生成一条学习建议；模型不可用则规则兜底。"""
+    clause = turn_scope(principal)
+    try:
+        conn = get_connection()
+        try:
+            turn_row = service.load_scoped_turn(
+                conn, turn_id, clause.sql_fragment, clause.params
+            )
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "storage read failed") from exc
+
+    if turn_row is None:
+        _log_turn_miss(turn_id, principal)
+        raise ApiError(404, "TURN_NOT_FOUND", "turn not found")
+
+    try:
+        advice = generate_advice(
+            turn_id=turn_id,
+            student_id=principal.user_id,
+            client=_get_advice_client(),
+        )
+    except AdviceError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+
+    return TurnAdviceResponse(
+        text=advice.text,
+        source=advice.source,
+        model_id=advice.model_id,
+        weak_nodes=advice.weak_nodes,
+        generated_at=advice.generated_at,
+    )
+
+
 @router.post("/{turn_id}/plan/reject", response_model=PlanRejectResponse)
 def reject_turn_plan(
     turn_id: str,
     payload: PlanRejectRequest,
-    principal: Annotated[Principal, Depends(require_student)],
+    principal: Annotated[Principal, Depends(get_principal)],
 ) -> PlanRejectResponse:
     reason = payload.reason.strip()
     if not reason or len(reason) > MAX_REJECT_REASON_LENGTH:
@@ -676,6 +815,57 @@ def reject_turn_plan(
                 409,
                 GenerationErrorCode.GENERATION_STATE_NOT_ALLOWED.value,
                 "no active plan",
+            )
+
+        if principal.role is Role.TEACHER:
+            # 教师驳回：把计划级门禁退回 DRAFT，学生可重新生成。
+            # 与学生“退回修订”不同，这里不插入 metadata-only 版本；
+            # 同时作废学生此前留下的 pending 版本，避免后续放行误用。
+            if len(reason) > 200:
+                raise ApiError(422, "GENERATION_REQUEST_INVALID", "reason: too long")
+            gate_row = conn.execute(
+                "SELECT gate_id FROM gates WHERE turn_id = ? "
+                "AND gate_kind = 'PLAN_APPROVAL' AND submitted_at IS NULL "
+                "ORDER BY rowid DESC LIMIT 1",
+                (turn_id,),
+            ).fetchone()
+            if gate_row is None:
+                raise ApiError(409, "GATE_NOT_RESOLVED", "no pending plan gate")
+            gate_id = str(gate_row["gate_id"])
+            try:
+                apply_event(
+                    turn_id,
+                    TurnEvent.PLAN_GATE_REJECTED,
+                    {"gate_id": gate_id, "reason": reason},
+                    expected_seq=int(turn_row["seq"]),
+                )
+            except SchedulerError as exc:
+                if exc.code in (
+                    SchedulerErrorCode.GATE_NOT_RESOLVED,
+                    SchedulerErrorCode.GUARD_FAILED,
+                    SchedulerErrorCode.INVALID_TRANSITION,
+                    SchedulerErrorCode.SEQ_CONFLICT,
+                    SchedulerErrorCode.STATE_INCONSISTENT,
+                ):
+                    raise ApiError(409, exc.code.value, str(exc)) from exc
+                raise ApiError(503, "STORAGE_UNAVAILABLE", "storage write failed") from exc
+            with _immediate_txn(conn):
+                plan_version_store.void_pending(
+                    conn, turn_id, plan_version_store.next_version(conn, turn_id)
+                )
+            version = int(pointer)
+            log_auth_event(
+                "plan_reject",
+                "allow",
+                user=principal.user_id,
+                reason=f"teacher-reject:{version}",
+                target=turn_id,
+            )
+            return PlanRejectResponse(
+                turn_id=turn_id,
+                version=version,
+                plan_status="rejected",
+                next_action="regenerate",
             )
 
         with _immediate_txn(conn):
@@ -1093,6 +1283,18 @@ def complete_turn_step(
         raise ApiError(404, "STEP_NOT_FOUND", "step not found")
     if str(step["status"]) != StepStatus.RUNNING.value:
         raise ApiError(409, "STEP_NOT_RUNNING", "step is not running")
+    # KP 过关闸门：只对配置了 mastery spec 的节点生效；未配置节点保持原流程。
+    conn = get_connection()
+    try:
+        allowed = mastery_service.can_complete(conn, turn_id, order_no)
+    except mastery_service.MasteryError as exc:
+        raise ApiError(exc.status_code, exc.code, exc.message) from exc
+    except sqlite3.Error as exc:
+        raise ApiError(503, "STORAGE_UNAVAILABLE", "mastery unreadable") from exc
+    finally:
+        conn.close()
+    if not allowed:
+        raise ApiError(409, "MASTERY_NOT_PASSED", "请先完成当前知识点的过关判定")
     # has_next / next_order_no 必须与 steps 表严格一致，否则守卫判 GUARD_FAILED；
     # 这里由库决定"下一步是谁"，路由只做搬运。
     next_order_no = _next_order_no(turn_id, order_no)

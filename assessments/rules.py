@@ -200,7 +200,10 @@ def judge_node(
         )
 
     correct_count = sum(1 for item in results if item.verdict == "correct")
-    if seen_unknown:
+    if not results:
+        # 没有题就不能说“全对”；空题集判 unknown，避免误标 mastered。
+        level = AssessmentLevel.UNKNOWN
+    elif seen_unknown:
         level = AssessmentLevel.UNKNOWN
     elif all_correct:
         level = AssessmentLevel.MASTERED
@@ -215,7 +218,18 @@ def judge_node(
     )
 
 
-def judge(answers: dict[str, str | None], rules: PathRules | None = None) -> list[Judgement]:
-    """按拓扑序遍历全部节点，返回每个节点的判定（含证据）。"""
+def judge(
+    answers: dict[str, str | None],
+    rules: PathRules | None = None,
+    node_refs: set[str] | None = None,
+) -> list[Judgement]:
+    """按拓扑序遍历节点，返回每个节点的判定（含证据）。
+
+    `node_refs` 非空时只判当前计划的节点；None 时判全课程（计划生成前的起点自评）。
+    """
     resolved = rules or load_rules()
-    return [judge_node(node.ref, answers, resolved) for node in resolved.nodes]
+    if node_refs is None:
+        refs = [node.ref for node in resolved.nodes]
+    else:
+        refs = [node.ref for node in resolved.nodes if node.ref in node_refs]
+    return [judge_node(ref, answers, resolved) for ref in refs]

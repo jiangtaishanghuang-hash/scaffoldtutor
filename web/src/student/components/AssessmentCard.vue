@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { nodeRefLabel } from '@/utils/labels'
 import { computed, onMounted, ref, watch } from 'vue'
-import { showToast } from 'vant'
+import { toastSuccess } from '@/utils/toast'
+import { fetchCurrentPlan } from '@/api/planVersions'
+import { useCelebrationStore } from '@/stores/celebration'
 import {
   fetchAssessmentForm,
   fetchAssessments,
@@ -12,6 +15,8 @@ import {
 } from '@/api/assessments'
 
 const props = defineProps<{ turnId: string }>()
+
+const celebration = useCelebrationStore()
 
 const form = ref<AssessmentForm | null>(null)
 const answers = ref<Record<string, string>>({})
@@ -57,12 +62,22 @@ function optionsOf(questionId: string): { text: string; value: string }[] {
 }
 
 async function loadForm(): Promise<void> {
-  const result = await fetchAssessmentForm()
+  const [result, planResult] = await Promise.all([
+    fetchAssessmentForm(props.turnId),
+    fetchCurrentPlan(props.turnId)
+  ])
   if (!result.ok || !result.data) {
     message.value = result.error?.message ?? '题库读取失败'
     return
   }
-  form.value = result.data
+  const planRefs =
+    planResult.ok && planResult.data?.available === true
+      ? new Set(planResult.data.nodes.map((node) => node.nodeRef))
+      : new Set<string>()
+  form.value = {
+    ...result.data,
+    questions: result.data.questions.filter((question) => planRefs.has(question.nodeRef))
+  }
 }
 
 async function loadAssessments(): Promise<void> {
@@ -100,7 +115,12 @@ async function onSubmit(): Promise<void> {
   items.value = result.data.items
   judgements.value = result.data.judgements
   message.value = ''
-  showToast('起点已记录，系统会按这个判断安排路径')
+  toastSuccess('起点已记录，系统会按这个判断安排路径')
+  celebration.celebrate({
+    title: '起点已记录',
+    detail: '系统会按这份前测安排学习路径',
+    tone: 'submit'
+  })
 }
 
 onMounted(() => {
@@ -120,15 +140,21 @@ watch(
     <header class="assess__head">
       <h3 class="assess__title">先说说你的起点</h3>
       <p class="assess__desc">
-        五道小题，答完系统会标出哪些已掌握、哪些要复习；这决定学习路径从哪开始。
+        只考当前计划覆盖的知识点，答完系统会标出哪些已掌握、哪些要复习；这决定学习路径从哪开始。
         不确定的题可以不答，不答会记为"还不确定"，而不是答错。
       </p>
     </header>
 
     <p v-if="loading" class="assess__hint">正在读取题目…</p>
     <p v-else-if="message !== ''" class="assess__error">{{ message }}</p>
+    <p
+      v-else-if="form !== null && form.questions.length === 0 && items.length === 0"
+      class="assess__hint"
+    >
+      该计划暂无匹配前测，可直接开始学习。
+    </p>
 
-    <div v-if="form !== null" class="assess__list">
+    <div v-if="form !== null && form.questions.length > 0" class="assess__list">
       <div
         v-for="question in form.questions"
         :key="question.id"
@@ -161,7 +187,7 @@ watch(
 
     <ul v-if="judgements.length > 0" class="assess__results">
       <li v-for="judgement in judgements" :key="judgement.nodeRef" class="assess__result">
-        <span class="assess__node">{{ judgement.nodeRef }}</span>
+        <span class="assess__node">{{ nodeRefLabel(judgement.nodeRef) }}</span>
         <span class="assess__level" :class="`assess__level--${judgement.level}`">
           {{ levelLabel(judgement.level) }}
         </span>
@@ -191,7 +217,7 @@ watch(
 .assess {
   margin-top: 16px;
   padding: 14px;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--st-border-lighter);
   border-radius: 12px;
   background: #fff;
 }
@@ -206,12 +232,12 @@ watch(
   margin: 0 0 12px;
   font-size: 12px;
   line-height: 1.6;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 
 .assess__item {
   padding: 10px 0;
-  border-top: 1px solid #f2f3f5;
+  border-top: 1px solid var(--st-bg-page);
 }
 
 .assess__prompt {
@@ -235,7 +261,7 @@ watch(
 
 .assess__count {
   font-size: 12px;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 
 .assess__results {
@@ -246,7 +272,7 @@ watch(
 
 .assess__result {
   padding: 8px 0;
-  border-top: 1px solid #f2f3f5;
+  border-top: 1px solid var(--st-bg-page);
   font-size: 13px;
 }
 
@@ -259,49 +285,49 @@ watch(
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 12px;
-  background: #f2f3f5;
-  color: #646566;
+  background: var(--st-bg-page);
+  color: var(--st-text-regular);
 }
 
 .assess__level--mastered {
-  background: #e8f7ee;
-  color: #07c160;
+  background: var(--st-success-light);
+  color: var(--st-success);
 }
 
 .assess__level--needs_review {
-  background: #fff4e5;
-  color: #ff976a;
+  background: var(--st-warning-light);
+  color: var(--st-warning);
 }
 
 .assess__level--unknown {
-  background: #f2f3f5;
-  color: #969799;
+  background: var(--st-bg-page);
+  color: var(--st-text-secondary);
 }
 
 .assess__score {
   margin-left: 8px;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 
 .assess__details {
   margin: 6px 0 0;
   padding-left: 16px;
-  color: #646566;
+  color: var(--st-text-regular);
 }
 
 .assess__expected {
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 
 .assess__hint {
   margin: 12px 0 0;
   font-size: 12px;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 
 .assess__error {
   margin: 12px 0 0;
   font-size: 12px;
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 </style>

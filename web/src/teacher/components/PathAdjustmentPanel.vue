@@ -263,7 +263,7 @@ watch(
 .path-adjust__error {
   margin: 0;
   font-size: 13px;
-  color: var(--st-danger, #ee0a24);
+  color: var(--st-danger, var(--st-danger));
 }
 
 .path-adjust__actions {
@@ -276,7 +276,7 @@ watch(
   padding: 6px 12px;
   border: 0;
   border-radius: 8px;
-  background: var(--st-brand, #1989fa);
+  background: var(--st-brand, var(--st-primary));
   color: #fff;
   font-size: 13px;
   cursor: pointer;
@@ -321,8 +321,8 @@ watch(
   flex: none;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #ecf5ff;
-  color: #1989fa;
+  background: #eaf2fe;
+  color: var(--st-primary);
   font-size: 12px;
 }
 

@@ -1,24 +1,40 @@
 import { defineAsyncComponent, type Component } from 'vue'
 
 export const TEACHER_PREFIX = '/teacher'
-export const TEACHER_DEFAULT_PATH = '/teacher/classes'
+export const TEACHER_DEFAULT_PATH = '/teacher/workbench'
 
-export type TeacherPageKey = 'classes' | 'plans' | 'evaluations'
+export type TeacherPageKey =
+  | 'workbench'
+  | 'classes'
+  | 'plans'
+  | 'evaluations'
 
 export interface TeacherPageMeta {
   key: TeacherPageKey
   path: string
   label: string
   order: number
+  icon: string
   component: Component
 }
 
 export const teacherPages: TeacherPageMeta[] = [
   {
+    key: 'workbench',
+    path: '/teacher/workbench',
+    label: '工作台',
+    order: 0,
+    icon: 'dashboard',
+    component: defineAsyncComponent(
+      () => import('@/teacher/pages/WorkbenchPage.vue')
+    )
+  },
+  {
     key: 'classes',
     path: '/teacher/classes',
-    label: '班级总览',
+    label: '班级管理',
     order: 1,
+    icon: 'team',
     component: defineAsyncComponent(
       () => import('@/teacher/pages/ClassesPage.vue')
     )
@@ -26,8 +42,9 @@ export const teacherPages: TeacherPageMeta[] = [
   {
     key: 'plans',
     path: '/teacher/plans',
-    label: '计划调整',
+    label: '计划审批',
     order: 2,
+    icon: 'plan',
     component: defineAsyncComponent(
       () => import('@/teacher/pages/PlansPage.vue')
     )
@@ -37,6 +54,7 @@ export const teacherPages: TeacherPageMeta[] = [
     path: '/teacher/evaluations',
     label: '成果评价',
     order: 3,
+    icon: 'chart',
     component: defineAsyncComponent(
       () => import('@/teacher/pages/EvaluationsPage.vue')
     )

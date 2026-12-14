@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { showToast } from 'vant'
-import 'vant/es/toast/style'
+import { toastError, toastInfo, toastSuccess } from '@/utils/toast'
 import { fetchHint, submitHintGate, type HintResult } from '@/api/hints'
+import AppIcon from '@/shared/components/AppIcon.vue'
 
 const props = defineProps<{ turnId: string }>()
 
@@ -84,7 +84,7 @@ async function onAsk(): Promise<void> {
   }
   hint.value = next
   if (next.fallbackUsed) {
-    showToast('原提示未通过安全校验，已换成更保守的提示')
+    toastInfo('原提示未通过安全校验，已换成更保守的提示')
   }
 }
 
@@ -95,11 +95,11 @@ async function onSubmit(): Promise<void> {
   }
   const text = reflection.value.trim()
   if (text.length < MIN_REFLECTION_CHARS) {
-    showToast(`至少写 ${MIN_REFLECTION_CHARS} 个字，说说你打算怎么做`)
+    toastInfo(`至少写 ${MIN_REFLECTION_CHARS} 个字，说说你打算怎么做`)
     return
   }
   if (text.length > MAX_REFLECTION_CHARS) {
-    showToast(`思考最多 ${MAX_REFLECTION_CHARS} 个字`)
+    toastInfo(`思考最多 ${MAX_REFLECTION_CHARS} 个字`)
     return
   }
   submitting.value = true
@@ -109,25 +109,28 @@ async function onSubmit(): Promise<void> {
     const code = result.error?.code ?? ''
     if (code === 'GATE_ALREADY_SUBMITTED') {
       gateSubmitted.value = true
-      showToast('这份思考已经提交过了')
+      toastInfo('这份思考已经提交过了')
       return
     }
     if (code === 'REFLECTION_TOO_SHORT' || code === 'REFLECTION_TOO_LONG') {
-      showToast(result.error?.message ?? '思考长度不符合要求')
+      toastError(result.error?.message ?? '思考长度不符合要求')
       return
     }
-    showToast(explain(result.status, code))
+    toastError(explain(result.status, code))
     return
   }
   gateSubmitted.value = true
-  showToast('已提交，继续下一步吧')
+  toastSuccess('已提交，继续下一步吧')
 }
 </script>
 
 <template>
   <section class="hint-ladder">
     <header class="hint-ladder__head">
-      <h3 class="hint-ladder__title">卡点提示</h3>
+      <h3 class="hint-ladder__title">
+        <AppIcon name="question" class="hint-ladder__title-icon" />
+        卡点提示
+      </h3>
       <span class="hint-ladder__remaining">还剩 {{ remaining }} 级</span>
     </header>
 
@@ -195,7 +198,7 @@ async function onSubmit(): Promise<void> {
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--st-border-lighter);
   border-radius: 12px;
   background: #fff;
 }
@@ -207,11 +210,15 @@ async function onSubmit(): Promise<void> {
 .hint-ladder__title {
   margin: 0;
   font-size: 16px;
-  color: #323233;
+  color: var(--st-text-primary);
+}
+.hint-ladder__title-icon {
+  margin-right: 4px;
+  color: var(--st-primary);
 }
 .hint-ladder__remaining {
   font-size: 12px;
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 .hint-ladder__steps {
   display: flex;
@@ -224,28 +231,28 @@ async function onSubmit(): Promise<void> {
   flex: 1;
   padding: 4px 0;
   border-radius: 999px;
-  background: #f2f3f5;
+  background: var(--st-bg-page);
   font-size: 12px;
-  color: #969799;
+  color: var(--st-text-secondary);
   text-align: center;
 }
 .hint-ladder__step--done {
-  background: #e8f3ff;
-  color: #1989fa;
+  background: var(--st-primary-light);
+  color: var(--st-primary);
 }
 .hint-ladder__text {
   margin: 0;
   font-size: 14px;
   line-height: 1.7;
-  color: #323233;
+  color: var(--st-text-primary);
 }
 .hint-ladder__text--idle {
-  color: #969799;
+  color: var(--st-text-secondary);
 }
 .hint-ladder__blocked {
   margin: 0;
   font-size: 13px;
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 .hint-ladder__gate {
   display: flex;
@@ -253,26 +260,26 @@ async function onSubmit(): Promise<void> {
   gap: 8px;
   padding: 10px;
   border-radius: 10px;
-  background: #f7f8fa;
+  background: var(--st-bg-page);
 }
 .hint-ladder__gate-title {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: #323233;
+  color: var(--st-text-primary);
 }
 .hint-ladder__checklist {
   margin: 0;
   padding-left: 18px;
   font-size: 13px;
   line-height: 1.6;
-  color: #646566;
+  color: var(--st-text-regular);
 }
 .hint-ladder__input {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid #dcdee0;
+  border: 1px solid var(--st-border-light);
   border-radius: 8px;
   font-size: 14px;
   line-height: 1.6;

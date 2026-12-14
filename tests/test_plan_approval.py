@@ -269,6 +269,31 @@ def test_reject_keeps_pointer_and_approve_ignores_metadata_only(db) -> None:
         conn.close()
 
 
+def test_teacher_reject_returns_to_draft_and_voids_pending(db) -> None:
+    _seed_accounts()
+    turn_id = _create_gated_turn()
+    _apply_plan(turn_id)
+    reject_turn_plan(turn_id, PlanRejectRequest(reason="先复习再学"), STUDENT)
+
+    rejected = reject_turn_plan(
+        turn_id, PlanRejectRequest(reason="教师驳回：目标要重写"), TEACHER
+    )
+
+    assert rejected.plan_status == "rejected"
+    assert rejected.next_action == "regenerate"
+    assert _status(turn_id) == "DRAFT"
+    assert _pointer(turn_id) == 1
+    conn = api_db.get_connection()
+    try:
+        pending = conn.execute(
+            "SELECT status FROM plan_versions WHERE turn_id = ? AND version = 2",
+            (turn_id,),
+        ).fetchone()
+        assert pending["status"] == "superseded"
+    finally:
+        conn.close()
+
+
 def test_teacher_can_edit_after_student_reject(db) -> None:
     _seed_accounts()
     turn_id = _create_gated_turn()

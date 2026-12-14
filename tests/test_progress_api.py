@@ -248,3 +248,22 @@ def test_mastered_requires_both_sources(db):
     assert node.level == "mastered"
     assert node.assessment_level == "mastered"
     assert set(node.sources) == {"assessment:mastered", "step:done"}
+
+
+def test_duplicate_node_ref_pending_after_done_is_not_mastered(db):
+    _seed()
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO steps (step_id, turn_id, node_ref, status, order_no, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                ("st-1b", TURN_ID, "kp-2.1", "PENDING", 4, CREATED_AT),
+            )
+    finally:
+        conn.close()
+
+    response = get_progress(TURN_ID, principal=STUDENT)
+    node = next(item for item in response.nodes if item.node_ref == "kp-2.1")
+    assert node.step_status == "PENDING"
+    assert node.level != "mastered"

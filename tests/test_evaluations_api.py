@@ -482,3 +482,48 @@ def test_class_summary_counts_and_diff(db):
     assert summary.invalidated == 0
     assert summary.mean_abs_diff == 27.0  # |60 - 33|
     assert summary.hit_rate == 0.0
+
+
+def test_draft_uses_model_when_available(db, monkeypatch):
+    from evaluations import model_draft as model_draft_module
+
+    def fake_try_generate(*args, **kwargs):
+        return model_draft_module.ModelDraft(
+            refs=["E1", "E2", "E3"],
+            score=77,
+            comment="依据 E1、E2 的证据，步骤推进清楚，但关键说明还缺一步。",
+            feedback="请补上 E3 对应的复盘，再说明为什么这样选择。",
+            model_id="fake-model",
+        )
+
+    monkeypatch.setattr(model_draft_module, "try_generate", fake_try_generate)
+    response = _draft()
+    assert response.evaluation.score == 77
+    assert "E1" in (response.evaluation.comment or "")
+    assert "E3" in (response.evaluation.feedback or "")
+    assert response.evaluation.ai_score == 77
+
+
+def test_model_draft_rejects_invented_evidence(db):
+    from evaluations import model_draft as model_draft_module
+    from infra.model_http import ModelResponse
+
+    class FakeClient:
+        configured = True
+
+        def complete(self, *args, **kwargs):
+            return ModelResponse(
+                text='{"score": 88, "comment": "依据 E9 给出结论", "feedback": "继续"}',
+                finish_reason="stop",
+                model_id="fake-model",
+                elapsed_ms=1,
+            )
+
+    conn = api_db.get_connection()
+    try:
+        result = model_draft_module.try_generate(
+            conn, turn_id="turn-1", proposed_refs=["E1", "E2", "E3"], client=FakeClient()
+        )
+    finally:
+        conn.close()
+    assert result is None

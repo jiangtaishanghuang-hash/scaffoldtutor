@@ -198,7 +198,7 @@ const missingSide = computed(() => {
   color: #969799;
 }
 .diff__state--error {
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 .diff__summary {
   display: flex;
@@ -247,11 +247,11 @@ const missingSide = computed(() => {
   border-radius: 6px;
 }
 .diff__row--added {
-  color: #07c160;
+  color: var(--st-success);
   background: #f0fff6;
 }
 .diff__row--removed {
-  color: #ee0a24;
+  color: var(--st-danger);
   background: #fff2f4;
   text-decoration: line-through;
 }

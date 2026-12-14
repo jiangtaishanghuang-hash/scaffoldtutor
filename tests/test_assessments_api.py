@@ -232,3 +232,47 @@ def test_assessment_form_lists_all_questions(db):
     assert [question.id for question in form.questions] == ["Q1", "Q2", "Q3", "Q4", "Q5"]
     assert set(form.questions[0].options) == {"A", "B", "C", "D"}
     assert all(label.strip() for label in form.questions[0].options.values())
+
+
+def test_form_and_submit_are_scoped_to_current_plan(db):
+    _seed_turn(status="READY")
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO events (event_id, turn_id, type, payload, seq, created_at) "
+                "VALUES (?, ?, 'PLAN_VALIDATED', ?, 1, ?)",
+                (
+                    "ev-plan-scope",
+                    TURN_ID,
+                    json.dumps(
+                        {
+                            "plan_id": "plan-scope",
+                            "plan_version": 1,
+                            "nodes": [
+                                {
+                                    "node_id": "n1",
+                                    "node_ref": "kp-2.1",
+                                    "title": "二次函数基础与图像",
+                                }
+                            ],
+                            "dependencies": [],
+                        },
+                        ensure_ascii=False,
+                    ),
+                    CREATED_AT,
+                ),
+            )
+    finally:
+        conn.close()
+
+    form = get_assessment_form(turn_id=TURN_ID, principal=STUDENT)
+    assert [question.id for question in form.questions] == ["Q1", "Q2"]
+
+    with pytest.raises(ApiError) as excinfo:
+        submit_assessment(
+            TURN_ID,
+            AssessmentSubmitRequest(answers={"Q3": "B"}),
+            principal=STUDENT,
+        )
+    assert _error_code(excinfo.value) == "UNKNOWN_QUESTION"

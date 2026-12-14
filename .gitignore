@@ -46,3 +46,18 @@ dsh-session-*.zip
 /probe_y/
 /out*.txt
 /.junit-*.xml
+
+# 2026-12-14 收口：本地测试/浏览器/交付临时产物，不入库
+.pytest-*/
+.pytest_*/
+.pytest-audit*.log
+.edge-*/
+.edge-qa-*/
+.qa-edge-*/
+qa-edge-*/
+qa-frontend-*/
+*.log
+*.db-shm
+*.db-wal
+submission_before_bond.*
+submission_v1/

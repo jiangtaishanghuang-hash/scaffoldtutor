@@ -22,6 +22,8 @@ def test_user_preferences_table_is_created_for_existing_database(auth_db) -> Non
             "explanation_style",
             "session_minutes",
             "learning_goal",
+            "habit_text",
+            "habit_factors",
             "updated_at",
         }
 
@@ -30,11 +32,11 @@ def test_user_preferences_table_is_created_for_existing_database(auth_db) -> Non
             ("usr-s11", "2026-12-05T00:00:00+00:00"),
         )
         row = conn.execute(
-            "SELECT explanation_style, session_minutes, learning_goal "
+            "SELECT explanation_style, session_minutes, learning_goal, habit_text, habit_factors "
             "FROM user_preferences WHERE user_id = ?",
             ("usr-s11",),
         ).fetchone()
-        assert tuple(row) == ("step_by_step", 15, "")
+        assert tuple(row) == ("step_by_step", 15, "", "", "[]")
     finally:
         conn.close()
 

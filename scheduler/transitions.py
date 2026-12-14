@@ -90,6 +90,18 @@ TRANSITIONS: dict[tuple[TurnStatus | None, TurnEvent], tuple[Transition, ...]] =
             StepsEffect.COMPLETE_AND_START_NEXT,
         ),
     ),
+    (TurnStatus.PENDING_GATE, TurnEvent.PLAN_GATE_REJECTED): (
+        # 教师驳回计划级门禁：退回 DRAFT，学生可重新生成；
+        # 步骤闸门仍走 GATE_REJECTED（非迁移），两者不能混用。
+        Transition(
+            TransitionCode.TR_15,
+            TurnStatus.PENDING_GATE,
+            TurnEvent.PLAN_GATE_REJECTED,
+            TurnStatus.DRAFT,
+            GuardId.G_ALWAYS,
+            StepsEffect.NONE,
+        ),
+    ),
     (TurnStatus.PENDING_GATE, TurnEvent.GATE_RESOLVED): (
         # 计划级放行优先于步骤闸门：gate_kind 决定走哪条迁移。
         Transition(

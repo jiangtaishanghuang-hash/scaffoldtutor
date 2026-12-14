@@ -344,9 +344,9 @@ def test_ST02_unknown_event_rejected(db):
 def test_ST03_all_combinations_covered():
     states = [None, *TurnStatus]
     events = list(TurnEvent)
-    # 7 种状态（含"未知"）× 16 种事件：枚举扩容后必须整体重扫一遍，
+    # 7 种状态（含"未知"）× 17 种事件：枚举扩容后必须整体重扫一遍，
     # 免得新事件悄悄绕开"要么有迁移、要么有拒绝码"的约束。
-    assert len(states) * len(events) == 112
+    assert len(states) * len(events) == 119
     for state in states:
         for event in events:
             candidates = lookup(state, event)

@@ -49,6 +49,13 @@ def build_map(summary: ProgressSummary, rules: PathRules) -> KnowledgeMap:
     order = _course_order(rules)
     known = {node.ref for node in rules.nodes}
     titles = {node.ref: node.title for node in rules.nodes}
+    titles.update(
+        {
+            item.node_ref: item.title
+            for item in summary.nodes
+            if item.title is not None
+        }
+    )
     prerequisites = {node.ref: tuple(node.prerequisites) for node in rules.nodes}
 
     levels = {item.node_ref: str(item.level) for item in summary.nodes}
@@ -62,14 +69,22 @@ def build_map(summary: ProgressSummary, rules: PathRules) -> KnowledgeMap:
     for item in summary.nodes:
         if item.node_ref not in refs:
             refs.append(item.node_ref)
-    for node in rules.nodes:
-        if node.ref in refs:
-            continue
-        # 计划里有、课程里也有的节点：地图仍要画出来
-        refs.append(node.ref)
 
-    refs = [ref for ref in refs if ref in known]
-    refs.sort(key=lambda ref: order.get(ref, len(order)))
+    # 计划节点全部不在课程图谱里时，不要补整门课来“填满”地图；
+    # 否则矩阵计划会显示成另一门二次函数课。正常计划才补课程节点。
+    if refs and not any(ref in known for ref in refs):
+        plan_only = True
+    else:
+        plan_only = False
+        for node in rules.nodes:
+            if node.ref not in refs:
+                refs.append(node.ref)
+        refs = [ref for ref in refs if ref in known]
+        refs.sort(key=lambda ref: order.get(ref, len(order)))
+
+    if plan_only:
+        # 课程外节点保留计划顺序，标题暂用 ref；前端会显示“未注册”状态。
+        refs = list(dict.fromkeys(refs))
 
     depths: dict[str, int] = {}
 
@@ -105,7 +120,7 @@ def build_map(summary: ProgressSummary, rules: PathRules) -> KnowledgeMap:
 
     return KnowledgeMap(
         course_id=rules.course_id,
-        course_title=rules.course_title,
+        course_title="当前计划（未注册课程图谱）" if plan_only else rules.course_title,
         nodes=tuple(nodes),
         edges=tuple(edges),
     )

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast } from 'vant'
-import 'vant/es/toast/style'
+import { toastInfo } from '@/utils/toast'
 import { useAuthStore } from '@/stores/auth'
 import { buildLoginRedirect } from '@/auth/redirect'
 import {
@@ -65,7 +64,7 @@ async function confirm(): Promise<void> {
       return
     }
     status.value = 'redirecting'
-    showToast('教师端仅限教师访问')
+    toastInfo('教师端仅限教师访问')
     void router.replace('/task-board')
     return
   }
@@ -100,12 +99,15 @@ onMounted(() => {
       <van-button type="primary" round @click="confirm">重试</van-button>
     </div>
     <TeacherShell v-else>
-      <component
-        :is="pageComponent"
-        v-if="pageComponent"
-        :key="currentPage?.key"
-      />
-      <TeacherNotFoundPage v-else />
+      <!-- 教师端页面切换：内容淡入上移 8px，离开淡出；侧栏与顶栏保持不动。 -->
+      <Transition name="tch-page" mode="out-in">
+        <component
+          :is="pageComponent"
+          v-if="pageComponent"
+          :key="currentPage?.key"
+        />
+        <TeacherNotFoundPage v-else />
+      </Transition>
     </TeacherShell>
   </div>
 </template>
@@ -128,6 +130,6 @@ onMounted(() => {
 }
 .teacher-entry__error {
   margin: 0;
-  color: #ee0a24;
+  color: var(--st-danger);
 }
 </style>

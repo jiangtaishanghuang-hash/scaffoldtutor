@@ -1,0 +1,29 @@
+# KP 过关条件：只给需要闸门的节点配置；未配置的节点保持原流程。
+# 题目/答案都在后端，前端只渲染，不参与判分。
+specs:
+  kp-2.1:
+    title: 二次函数图像与顶点
+    criteria:
+      - id: c1
+        type: choice
+        prompt: 抛物线 y = -2x² + 4x - 1 的开口方向是？
+        options:
+          A: 向上
+          B: 向下
+          C: 向左
+          D: 无法确定
+        answer: B
+      - id: c2
+        type: fill
+        prompt: 抛物线 y = x² - 2x + 3 的顶点坐标是？
+        answer:
+          - (1,2)
+          - 1,2
+          - （1，2）
+          - (1，2)
+      - id: c3
+        type: explain
+        prompt: 用自己的话解释：为什么把二次函数配方后能看出顶点？
+        keywords: [配方, 顶点, 对称轴, 完全平方]
+        min_keywords: 2
+    pass_rule: all

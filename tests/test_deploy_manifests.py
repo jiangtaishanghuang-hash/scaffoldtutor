@@ -75,6 +75,14 @@ def test_backend_image_copies_all_runtime_packages() -> None:
     assert not missing, f"deploy/Dockerfile 缺少运行期包：{sorted(missing)}"
 
 
+def test_backend_image_copies_curriculum_data() -> None:
+    # 2026-12-13 复现：漏 COPY curriculum，路径建议/知识地图都因
+    # /app/curriculum/path_rules.yaml 不存在而 500，登录与普通页面却正常。
+    assert "COPY curriculum ./curriculum" in (ROOT / "deploy" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+
+
 def test_backend_image_uses_single_worker() -> None:
     # sqlite 单文件 + 进程内缓存：多 worker 会各自持连接/缓存，回放与幂等都不成立
     assert '"--workers", "1"' in (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
@@ -91,5 +99,6 @@ def test_nginx_proxies_api_and_health_to_backend() -> None:
 def test_compose_exposes_web_on_8080_and_uses_env_file() -> None:
     compose = (ROOT / "deploy" / "docker-compose.yml").read_text(encoding="utf-8")
     assert '"8080:80"' in compose
+    assert '"8081:80"' in compose
     assert "env_file:" in compose
     assert "backend" in compose
