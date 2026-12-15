@@ -272,14 +272,6 @@ def generate_intervention_ai(
         {"level": int(row["level"]), "count": int(row["n"])}
         for row in level_rows if row["level"] is not None
     ]
-    status_rows = conn.execute(
-        "SELECT s.status AS status, COUNT(DISTINCT t.student_id) AS n "
-        "FROM steps s JOIN turns t ON t.turn_id = s.turn_id "
-        "JOIN accounts a ON a.user_id = t.student_id "
-        "WHERE a.class_id = ? AND s.node_ref = ? GROUP BY s.status",
-        (class_id, node_ref),
-    ).fetchall()
-    status_counts = [{"status": str(row["status"]), "count": int(row["n"])} for row in status_rows]
     student_rows = conn.execute(
         "SELECT a.user_id AS student_id, a.display_name AS display_name, s.status AS status, "
         "COUNT(DISTINCT CASE WHEN e.type = 'HINT_SHOWN' THEN e.event_id END) AS hints "
@@ -289,7 +281,8 @@ def generate_intervention_ai(
         "AND json_extract(e.payload, '$.node_ref') = s.node_ref "
         "AND e.type = 'HINT_SHOWN' "
         "WHERE a.class_id = ? AND s.node_ref = ? "
-        "GROUP BY a.user_id, a.display_name, s.status ORDER BY hints DESC, a.display_name",
+        "GROUP BY a.user_id, a.display_name "
+        "ORDER BY hints DESC, a.display_name",
         (class_id, node_ref),
     ).fetchall()
     students = [
@@ -297,6 +290,39 @@ def generate_intervention_ai(
          "status": str(row["status"]), "hints": int(row["hints"])}
         for row in student_rows
     ]
+    # 同一学生可能在同一知识点有多个回合/步骤；SQL 的 GROUP BY 已经按学生合并，
+    # 但 sqlite 会选择任意一行的 s.status。这里按“完成 > 进行中 > 待开始”收敛，
+    # 确保 student_count 与 status_counts 的口径都按“去重学生”计算。
+    by_student: dict[str, dict[str, object]] = {}
+    for row in conn.execute(
+        "SELECT a.user_id AS student_id, a.display_name AS display_name, s.status AS status "
+        "FROM steps s JOIN turns t ON t.turn_id = s.turn_id "
+        "JOIN accounts a ON a.user_id = t.student_id "
+        "WHERE a.class_id = ? AND s.node_ref = ?",
+        (class_id, node_ref),
+    ).fetchall():
+        sid = str(row["student_id"])
+        current = by_student.get(sid)
+        status = str(row["status"])
+        rank = {"PENDING": 0, "RUNNING": 1, "DONE": 2}
+        if current is None or rank.get(status, 0) > rank.get(str(current["status"]), 0):
+            by_student[sid] = {
+                "student_id": sid,
+                "display_name": str(row["display_name"]),
+                "status": status,
+            }
+    for item in students:
+        merged = by_student.get(str(item["student_id"]))
+        if merged is not None:
+            item["status"] = str(merged["status"])
+    status_counts = [
+        {
+            "status": status,
+            "count": sum(1 for item in students if item["status"] == status),
+        }
+        for status in ("PENDING", "RUNNING", "DONE")
+    ]
+    status_counts = [item for item in status_counts if item["count"] > 0]
     total_hints = sum(item["count"] for item in hint_levels)
     context = (
         f"班级：{_class_name(conn, class_id)}\n知识点：{title}（{node_ref}）\n"

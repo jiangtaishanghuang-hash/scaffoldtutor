@@ -25,6 +25,12 @@ import CountUp from '@/shared/components/CountUp.vue'
 type Status = 'loading' | 'ready' | 'empty' | 'error'
 type DrawerTab = 'roster' | 'heat' | 'report' | 'matrix'
 
+function formatMinutes(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '—'
+  const rounded = Math.round(value * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}
+
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -347,7 +353,7 @@ onMounted(() => {
               <div>
                 <h3 class="tch-class-card__name">{{ item.name }}</h3>
                 <p class="tch-class-card__meta">
-                  {{ teacherName || '未登录' }} · {{ item.classId }}
+                  {{ teacherName || '未登录' }}
                 </p>
               </div>
               <span
@@ -572,7 +578,7 @@ onMounted(() => {
                   <span class="classes__drill-meta">
                     {{ student.status }} · 提示 {{ student.hintCount }} 次
                     <template v-if="student.minutes !== null">
-                      · 停留 {{ student.minutes }} 分钟
+                      · 停留 {{ formatMinutes(student.minutes) }} 分钟
                     </template>
                   </span>
                 </li>

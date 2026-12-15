@@ -47,9 +47,9 @@ PLAN = {
     "plan_id": "plan-demo-1",
     "plan_version": 1,
     "nodes": [
-        {"node_id": "n-1", "node_ref": "kp-2.1", "title": "二次函数定义与图像"},
-        {"node_id": "n-2", "node_ref": "kp-2.2", "title": "开口方向与顶点"},
-        {"node_id": "n-3", "node_ref": "kp-2.3", "title": "最值与实际应用"},
+        {"node_id": "n-1", "node_ref": "plc-1", "title": "PLC 基础与正反转控制项目导入"},
+        {"node_id": "n-2", "node_ref": "plc-2", "title": "正反转主电路与电气互锁原理"},
+        {"node_id": "n-3", "node_ref": "plc-3", "title": "PLC 正反转控制梯形图编程"},
     ],
     "dependencies": [
         {"from_node": "n-1", "to_node": "n-2"},
@@ -58,21 +58,21 @@ PLAN = {
 }
 
 GATE_MATERIALS = [
-    {"node_ref": "kp-2.1", "title": "二次函数定义与图像"},
-    {"node_ref": "kp-2.2", "title": "开口方向与顶点"},
-    {"node_ref": "kp-2.3", "title": "最值与实际应用"},
+    {"node_ref": "plc-1", "title": "PLC 基础与正反转控制项目导入"},
+    {"node_ref": "plc-2", "title": "正反转主电路与电气互锁原理"},
+    {"node_ref": "plc-3", "title": "PLC 正反转控制梯形图编程"},
 ]
 
 GATE_EDITED_PLAN = {
     "plan_id": "plan-gate-demo",
     "nodes": [
-        {"node_id": "n-1", "node_ref": "kp-2.1", "title": "二次函数定义与图像（复习）"},
-        {"node_id": "n-2", "node_ref": "kp-2.2", "title": "开口方向与顶点"},
-        {"node_id": "n-3", "node_ref": "kp-2.3", "title": "最值与实际应用"},
+        {"node_id": "n-1", "node_ref": "plc-1", "title": "PLC 基础与正反转控制项目导入（复习）"},
+        {"node_id": "n-2", "node_ref": "plc-2", "title": "正反转主电路与电气互锁原理"},
+        {"node_id": "n-3", "node_ref": "plc-3", "title": "PLC 正反转控制梯形图编程"},
     ],
     "dependencies": [
-        {"from_node": "n-1", "to_node": "n-3"},
-        {"from_node": "n-3", "to_node": "n-2"},
+        {"from_node": "n-1", "to_node": "n-2"},
+        {"from_node": "n-2", "to_node": "n-3"},
     ],
 }
 
@@ -117,7 +117,7 @@ def main() -> None:
     title("2. 学生提交需求（建回合）")
     created = show(
         "POST /api/turns",
-        student.post("/api/turns", json={"student_id": "usr-s11", "topic": "两周内学会二次函数，基础一般"}),
+        student.post("/api/turns", json={"student_id": "usr-s11", "topic": "两周内学会 PLC 正反转控制，基础一般"}),
     )
     turn_id = created["turn_id"]
     print("  ", brief(created, ["turn_id", "status", "seq"]))
@@ -141,21 +141,21 @@ def main() -> None:
         student.post(f"/api/turns/{turn_id}/steps/1/start"),
     )
     print("  ", brief(started, ["order_no", "step_status", "turn_status", "seq"]))
-    hint1 = show("POST /hints (1)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"}))
+    hint1 = show("POST /hints (1)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "plc-1"}))
     print("  ", brief(hint1, ["level", "fallback_used", "hints_remaining"]))
-    hint2 = show("POST /hints (2)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"}))
+    hint2 = show("POST /hints (2)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "plc-1"}))
     gate_id = (hint2.get("gate") or {}).get("gate_id")
     print("  ", brief(hint2, ["level", "hints_remaining"]), "gate=", gate_id)
-    blocked = student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"})
+    blocked = student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "plc-1"})
     print("  第三次被拦：HTTP", blocked.status_code, blocked.json()["error"]["code"])
     show(
         "POST /gates/{id}/submit",
         student.post(
             f"/api/turns/{turn_id}/gates/{gate_id}/submit",
-            json={"reflection": "我先把顶点式配方写出来，再判断开口方向，试了两次都算错符号。"},
+            json={"reflection": "我先把正反转互锁条件写出来，再判断两个接触器是否同时得电，试了两次都漏了常闭触点。"},
         ),
     )
-    hint3 = show("POST /hints (3)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "kp-2.1"}))
+    hint3 = show("POST /hints (3)", student.post(f"/api/turns/{turn_id}/hints", json={"node_ref": "plc-1"}))
     print("  ", brief(hint3, ["level", "hints_remaining"]))
     completed = show(
         "POST /steps/1/complete",
@@ -178,7 +178,7 @@ def main() -> None:
     print("   breaker=", forged["breaker"]["state"], " invalid_refs=", forged["invalid_refs"])
     confirmed = show(
         "POST /confirm (终审 60 分)",
-        teacher.post(f"/api/evaluations/{forged['evaluation']['evaluation_id']}/confirm", json={"score": 60, "comment": "结构对，注意顶点符号", "feedback": "重做第 2 题"}),
+        teacher.post(f"/api/evaluations/{forged['evaluation']['evaluation_id']}/confirm", json={"score": 60, "comment": "结构对，注意互锁常闭触点", "feedback": "重做第 2 题"}),
     )
     print("  ", brief(confirmed, ["state", "score", "degraded"]))
     visible = student.get(f"/api/turns/{turn_id}/evaluation")
@@ -188,7 +188,7 @@ def main() -> None:
     heat = show("GET /classes/cls-c1/heatmap", teacher.get("/api/classes/cls-c1/heatmap"))
     for node in heat["nodes"]:
         print(f"   {node['node_ref']:<8} heat={node['heat']:>3} 提示={node['hint_count']} 完成={node['done_count']}/{node['student_count']}")
-    drill = show("GET /heatmap/kp-2.1", teacher.get("/api/classes/cls-c1/heatmap/kp-2.1"))
+    drill = show("GET /heatmap/plc-1", teacher.get("/api/classes/cls-c1/heatmap/plc-1"))
     print("   下钻学生数=", len(drill["students"]))
     turn_heat = show("GET /turns/{id}/heatmap", teacher.get(f"/api/turns/{turn_id}/heatmap"))
     print("   卡点组=", json.dumps(turn_heat["groups"][:3], ensure_ascii=False))
@@ -213,7 +213,7 @@ def main() -> None:
             "/api/turns",
             json={
                 "student_id": "usr-s11",
-                "topic": "门禁演示：二次函数最值",
+                "topic": "门禁演示：PLC 正反转控制",
                 "require_plan_approval": True,
             },
         ),
@@ -223,7 +223,7 @@ def main() -> None:
         "POST /plan/generate (materials)",
         student.post(
             f"/api/turns/{gated_id}/plan/generate",
-            json={"goal": "掌握二次函数最值", "materials": GATE_MATERIALS},
+            json={"goal": "掌握 PLC 正反转控制与电气互锁", "materials": GATE_MATERIALS},
         ),
     )
     gated_detail = show("GET /api/turns/{id} (gated)", student.get(f"/api/turns/{gated_id}"))
@@ -238,14 +238,14 @@ def main() -> None:
         "POST /plan/reject (student)",
         student.post(
             f"/api/turns/{gated_id}/plan/reject",
-            json={"reason": "先补基础：希望先复习配方再学最值"},
+            json={"reason": "先补基础：希望先复习主电路互锁，再学梯形图编程"},
         ),
     )
     show(
         "POST /plan-versions (teacher)",
         teacher.post(
             f"/api/turns/{gated_id}/plan-versions",
-            json={"mode": "direct", "plan": GATE_EDITED_PLAN, "reason": "按学生留言调整顺序"},
+            json={"mode": "direct", "plan": GATE_EDITED_PLAN, "reason": "按学生留言：先复习项目导入与主电路互锁"},
         ),
     )
     approved = show("POST /plan/approve (teacher)", teacher.post(f"/api/turns/{gated_id}/plan/approve"))
@@ -258,7 +258,7 @@ def main() -> None:
         raise SystemExit("放行未生效：应 READY 且展开 3 步")
     show("POST /steps/1/start (gated)", student.post(f"/api/turns/{gated_id}/steps/1/start"))
 
-    print("\n✅ 走查完成：53 路径 / 66 operation，17 类事件，897 条测试。")
+    print("\n✅ 走查完成：61 路径 / 74 operation，17 类事件，917 passed / 1 skipped。")
 
 
 if __name__ == "__main__":

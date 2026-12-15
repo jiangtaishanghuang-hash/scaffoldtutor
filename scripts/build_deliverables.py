@@ -104,7 +104,7 @@ box(
     [
         "统一鉴权：principal + 班级 scope",
         "越权与不存在同码 404",
-        "契约三处一致：66 op / 53 path",
+        "契约三处一致：74 op / 61 path",
     ],
     (42, 157, 143),
     (42, 157, 143),
@@ -120,7 +120,7 @@ box(
     "状态机与权限",
     [
         "transitions / guards / payloads",
-        "16 类事件；seq 单调；回放一致",
+        "17 类事件；seq 单调；回放一致",
         "计划门禁 opt-in：TR_13 / TR_14",
     ],
     (217, 119, 6),
@@ -392,7 +392,7 @@ textbox(
     5.85,
     11.5,
     0.5,
-    "2026-12-06 · 本地 docker compose 可复现 · 893 passed / 66 op / 53 path",
+    "2026-12-15 · 本地 docker compose 可复现 · 917 passed + 1 skipped / 74 op / 61 path",
     14,
     False,
     RGBColor(0xA8, 0xB8, 0xCC),
@@ -580,7 +580,7 @@ bullets(
     6.2,
     3.6,
     [
-        "16 类事件、seq 单调；状态变更与事件写入同事务",
+        "17 类事件、seq 单调；状态变更与事件写入同事务",
         "回放从事件表重建状态；target_seq 可回到任意中间时点",
         "越权与不存在同码 404；教师 scope 按班级下推",
         "契约三处一致：实现 / response_model / api-contract.yaml",
@@ -596,8 +596,8 @@ bullets(
     4.8,
     2.6,
     [
-        "893 passed（全量）",
-        "66 operation / 53 path",
+        "917 passed + 1 skipped（全量）",
+        "74 operation / 61 path",
         "业务文件快照零漂移",
         "演示脚本从干净库退出码 0",
     ],
@@ -641,10 +641,10 @@ notes(s, "这页就是录屏脚本；提醒自己不要现场赌模型。")
 s = prs.slides.add_slide(blank)
 header(s, "08 / 证据", "每个数字都能用一条命令复算")
 metrics = [
-    ("893", "passed", "pytest -q"),
-    ("66", "operation", "grep operationId"),
-    ("53", "path", "grep '^  /'"),
-    ("16", "事件类型", "scheduler/enums.py"),
+    ("917", "passed + 1 skipped", "pytest -q"),
+    ("74", "operation", "grep operationId"),
+    ("61", "path", "grep '^  /'"),
+    ("17", "事件类型", "scheduler/enums.py"),
     ("50.0%", "批改命中", "离线 24 份样本"),
     ("7.1ms", "热力图 p95", "metrics_report"),
 ]
@@ -881,13 +881,13 @@ h("四、关键指标（均可复算）")
 table(
     ["指标", "值", "复算方式"],
     [
-        ["自动化测试", "893 passed", "pytest -q -p no:cacheprovider"],
+        ["自动化测试", "917 passed + 1 skipped", "pytest -q -p no:cacheprovider"],
         [
             "接口契约",
-            "66 operation / 53 path",
+            "74 operation / 61 path",
             "grep -c operationId；grep -c '^  /' api-contract.yaml",
         ],
-        ["事件类型", "16 类", "scheduler/enums.py"],
+        ["事件类型", "17 类", "scheduler/enums.py"],
         [
             "批改差异率",
             "24 份样本平均绝对差异 11.9 分；命中 50.0%",

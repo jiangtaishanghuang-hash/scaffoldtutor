@@ -46,21 +46,21 @@ from api.auth.seed import seed_demo_data  # noqa: E402
 from api.main import app  # noqa: E402
 
 MATERIALS = [
-    {"node_ref": "kp-2.1", "title": "二次函数定义与图像"},
-    {"node_ref": "kp-2.2", "title": "开口方向与顶点"},
-    {"node_ref": "kp-2.3", "title": "最值与实际应用"},
+    {"node_ref": "plc-1", "title": "PLC 基础与正反转控制项目导入"},
+    {"node_ref": "plc-2", "title": "正反转主电路与电气互锁原理"},
+    {"node_ref": "plc-3", "title": "PLC 正反转控制梯形图编程"},
 ]
 
 EDITED_PLAN = {
     "plan_id": "plan-gate-demo",
     "nodes": [
-        {"node_id": "n-1", "node_ref": "kp-2.1", "title": "二次函数定义与图像（复习）"},
-        {"node_id": "n-2", "node_ref": "kp-2.2", "title": "开口方向与顶点"},
-        {"node_id": "n-3", "node_ref": "kp-2.3", "title": "最值与实际应用"},
+        {"node_id": "n-1", "node_ref": "plc-1", "title": "PLC 基础与正反转控制项目导入（复习）"},
+        {"node_id": "n-2", "node_ref": "plc-2", "title": "正反转主电路与电气互锁原理"},
+        {"node_id": "n-3", "node_ref": "plc-3", "title": "PLC 正反转控制梯形图编程"},
     ],
     "dependencies": [
-        {"from_node": "n-1", "to_node": "n-3"},
-        {"from_node": "n-3", "to_node": "n-2"},
+        {"from_node": "n-1", "to_node": "n-2"},
+        {"from_node": "n-2", "to_node": "n-3"},
     ],
 }
 
@@ -119,7 +119,7 @@ def main() -> None:
             "/api/turns",
             json={
                 "student_id": "usr-s11",
-                "topic": "二次函数最值（门禁演示）",
+                "topic": "PLC 正反转控制（门禁演示）",
                 "require_plan_approval": True,
             },
         ),
@@ -133,7 +133,7 @@ def main() -> None:
     generated = expect(
         student.post(
             f"/api/turns/{turn_id}/plan/generate",
-            json={"goal": "掌握二次函数最值", "materials": MATERIALS},
+            json={"goal": "掌握 PLC 正反转控制与电气互锁", "materials": MATERIALS},
         ),
         201,
         "POST /plan/generate",
@@ -159,7 +159,7 @@ def main() -> None:
     rejected = expect(
         student.post(
             f"/api/turns/{turn_id}/plan/reject",
-            json={"reason": "先补基础：希望先复习配方再学最值"},
+            json={"reason": "先补基础：希望先复习主电路互锁，再学梯形图编程"},
         ),
         200,
         "POST /plan/reject",
@@ -180,7 +180,7 @@ def main() -> None:
             json={
                 "mode": "direct",
                 "plan": EDITED_PLAN,
-                "reason": "按学生留言先复习定义，再学最值",
+                "reason": "按学生留言：先复习项目导入与主电路互锁",
             },
         ),
         201,

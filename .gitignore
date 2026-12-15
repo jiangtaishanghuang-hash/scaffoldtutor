@@ -61,3 +61,21 @@ qa-frontend-*/
 *.db-wal
 submission_before_bond.*
 submission_v1/
+
+# 2026-12-15 清理：本地交付包、个人材料与归档不入库
+submission_v2/
+submission_v2*.zip
+赛题1-*/
+赛题1-*.zip
+docs/archive/
+docs/build-inputs/
+docs/P0-REMEDIATION-*.md
+scripts/build_submission_docx.py
+演示执行.zip
+【模板1初版】*.docx
+【赛题1-模板1】*.docx
+微信图片_*.jpg
+
+# 本地环境变量覆盖文件；模板 .env.example 需要保留
+.env.*
+!.env.example

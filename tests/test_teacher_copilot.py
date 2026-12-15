@@ -93,6 +93,32 @@ def test_intervention_ai_distribution_and_suggestion(db):
     assert result.actions
 
 
+def test_intervention_counts_students_once_across_turns_and_statuses(db):
+    _seed()
+    conn = api_db.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO turns (turn_id, student_id, topic, status, seq, created_at, updated_at) "
+                "VALUES (?,?,?,?,2,?,?)",
+                ("turn-2", "stu-1", "二次函数", "DONE",
+                 "2026-01-03T00:00:00+00:00", "2026-01-03T00:00:00+00:00"),
+            )
+            conn.execute(
+                "INSERT INTO steps (step_id, turn_id, node_ref, status, order_no, created_at) "
+                "VALUES (?,?,?,?,1,?)",
+                ("step-2", "turn-2", "kp-2.1", "DONE",
+                 "2026-01-03T00:00:00+00:00"),
+            )
+    finally:
+        conn.close()
+    result = copilot_routes.class_intervention_ai("cls-1", "kp-2.1", principal=TEACHER)
+    assert result.student_count == 1
+    assert len(result.students) == 1
+    assert sum(item.count for item in result.status_counts) == 1
+    assert [(item.status, item.count) for item in result.status_counts] == [("DONE", 1)]
+
+
 def test_lesson_draft_from_class_state(db):
     _seed()
     result = copilot_routes.class_lesson_draft("cls-1", topic="二次函数顶点", principal=TEACHER)
