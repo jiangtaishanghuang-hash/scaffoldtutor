@@ -67,9 +67,16 @@ submission_v2/
 submission_v2*.zip
 赛题1-*/
 赛题1-*.zip
+AGENTS.md
+TASKS.md
+acceptance/README.md
+scripts/DEMO_INJECT.md
+演示执行/
 docs/archive/
 docs/build-inputs/
 docs/P0-REMEDIATION-*.md
+docs/*
+!docs/lightweight_hashes.json
 scripts/build_submission_docx.py
 演示执行.zip
 【模板1初版】*.docx
